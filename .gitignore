@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Data / Cache
+data/
+
+# Hypothesis
+.hypothesis/
+
+# Pytest
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Build / entornos
+.venv/
+dist/
+*.db
+
