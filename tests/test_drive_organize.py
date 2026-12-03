@@ -42,8 +42,8 @@ def test_photo_falls_back_to_upload_date(taken):
 
 def test_dry_run_is_default_and_moves_nothing(client):
     with patch("app.routers.drive.list_all_in_folder", return_value=FILES), \
-         patch("app.routers.drive.move_file") as move, \
-         patch("app.routers.drive.get_or_create_folder") as mkdir:
+         patch("app.services.drive_organizer.move_file") as move, \
+         patch("app.services.drive_organizer.get_or_create_folder") as mkdir:
         resp = client.post("/drive/auto-organize")
     assert resp.status_code == 200
     data = resp.json()["data"]
@@ -67,8 +67,8 @@ def test_execute_respects_exclusions_and_continues_on_error(client):
             raise RuntimeError("cuota")
 
     with patch("app.routers.drive.list_all_in_folder", return_value=FILES), \
-         patch("app.routers.drive.move_file", side_effect=fake_move) as move, \
-         patch("app.routers.drive.get_or_create_folder", side_effect=lambda c, p: f"id:{p}") as mkdir:
+         patch("app.services.drive_organizer.move_file", side_effect=fake_move) as move, \
+         patch("app.services.drive_organizer.get_or_create_folder", side_effect=lambda c, p: f"id:{p}") as mkdir:
         data = client.post("/drive/auto-organize", json={
             "dry_run": False, "exclude_ids": ["f3"],
         }).json()["data"]

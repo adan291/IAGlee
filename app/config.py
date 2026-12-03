@@ -9,6 +9,11 @@ GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/au
 APP_SECRET_KEY = os.getenv("APP_SECRET_KEY", "dev-secret-key")
 # URL del frontend (redirección tras OAuth y origen permitido por CORS)
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# Cada cuántos minutos se colocan los archivos que sube PicSwipe a AIGlee/Entrada (0 = desactivado)
+try:
+    INBOX_INTERVAL_MIN = max(0, int(os.getenv("INBOX_INTERVAL_MIN", "5")))
+except ValueError:
+    INBOX_INTERVAL_MIN = 5
 # Clave que exige la API local (cabecera X-API-Key). Vacía = sin autenticación.
 API_KEY = os.getenv("API_KEY", "")
 # Hosts aceptados (protección DNS rebinding). "testserver" es el host de TestClient.

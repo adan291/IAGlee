@@ -31,10 +31,31 @@ logger = logging.getLogger(__name__)
 
 # ─── App Setup ──────────────────────────────────────────
 
+def _start_inbox_scheduler():
+    """Revisión periódica de AIGlee/Entrada en un hilo (las llamadas a Google son bloqueantes)."""
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    from app.config import INBOX_INTERVAL_MIN
+    from app.services.drive_inbox import run_scheduled
+
+    if INBOX_INTERVAL_MIN <= 0:
+        return None
+    sched = BackgroundScheduler(daemon=True)
+    # max_instances=1 + coalesce: si una pasada tarda, no se acumulan ejecuciones
+    sched.add_job(run_scheduled, "interval", minutes=INBOX_INTERVAL_MIN, id="aiglee_inbox",
+                  max_instances=1, coalesce=True)
+    sched.start()
+    logger.info("Bandeja AIGlee/Entrada: revisión cada %d min", INBOX_INTERVAL_MIN)
+    return sched
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await startup()
+    inbox_scheduler = _start_inbox_scheduler()
     yield
+    if inbox_scheduler:
+        inbox_scheduler.shutdown(wait=False)
 
 
 app = FastAPI(

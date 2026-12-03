@@ -17,6 +17,8 @@ from app.providers.exceptions import ProviderNotConnectedError, ProviderRequired
 from app.schemas import (
     DriveRenameRequest, DriveCopyRequest, DriveMoveRequest, DriveCreateFolderRequest, DriveOrganizeRequest,
 )
+from app.services import drive_inbox
+from app.services.drive_organizer import build_organize_plan, execute_organize_plan, fast_classify
 from app.services.multi_storage import MultiProviderStorageService
 
 logger = logging.getLogger(__name__)
@@ -28,95 +30,11 @@ router = APIRouter(prefix="/drive", tags=["drive"])
 _storage_service = MultiProviderStorageService()
 _credential_resolver = CredentialResolver()
 
-# ─── Helpers de clasificación ───────────────────────────
+# ─── Clasificación (compartida con la bandeja AIGlee/Entrada) ───
 
-_MONTH_NAMES = {
-    1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril", 5: "Mayo", 6: "Junio",
-    7: "Julio", 8: "Agosto", 9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre",
-}
-_DATE_ORGANIZED_TYPES = {"image/", "video/", "audio/"}
-_MIME_FOLDER_MAP = {
-    "image/": ("imagen", "Imágenes"), "video/": ("video", "Videos"), "audio/": ("audio", "Música"),
-    "application/pdf": ("documento", "Documentos/PDFs"),
-    "application/vnd.google-apps.document": ("documento", "Documentos"),
-    "application/vnd.google-apps.spreadsheet": ("hoja_calculo", "Hojas de Cálculo"),
-    "application/vnd.google-apps.presentation": ("presentacion", "Presentaciones"),
-    "application/vnd.openxmlformats-officedocument.wordprocessingml": ("documento", "Documentos"),
-    "application/vnd.openxmlformats-officedocument.spreadsheetml": ("hoja_calculo", "Hojas de Cálculo"),
-    "application/vnd.openxmlformats-officedocument.presentationml": ("presentacion", "Presentaciones"),
-    "application/msword": ("documento", "Documentos"),
-    "application/vnd.ms-excel": ("hoja_calculo", "Hojas de Cálculo"),
-    "application/vnd.ms-powerpoint": ("presentacion", "Presentaciones"),
-    "application/zip": ("archivo", "Archivos Comprimidos"),
-    "application/x-rar": ("archivo", "Archivos Comprimidos"),
-    "application/x-7z": ("archivo", "Archivos Comprimidos"),
-    "text/": ("documento", "Documentos/Texto"),
-}
-_CODE_EXTENSIONS = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".cpp", ".c", ".h", ".go", ".rs", ".rb", ".php", ".html", ".css", ".json", ".yaml", ".yml", ".xml", ".sql", ".sh", ".bat"}
-
-
-def _parse_year_month(value: str) -> tuple[str, int] | None:
-    """Extrae (año, mes) de '2024-03-05T...' (Drive) o '2024:03:05 10:00:00' (EXIF)."""
-    if not value or len(value) < 7 or not value[:4].isdigit():
-        return None
-    try:
-        month = int(value[5:7])
-    except ValueError:
-        return None
-    if not 1 <= month <= 12 or value[:4] == "0000":
-        return None
-    return value[:4], month
-
-
-def _fast_classify(name: str, mime_type: str, created_time: str = "", taken_time: str = "") -> dict:
-    """Clasifica un archivo por mime type, extensión y fecha. Sin IA.
-
-    Para fotos usa la fecha de captura (EXIF, taken_time) si existe;
-    si no, la fecha de subida a Drive (created_time).
-    """
-    ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
-    if ext in _CODE_EXTENSIONS:
-        return {"category": "codigo", "suggested_folder": "Código"}
-    for prefix, (category, base_folder) in _MIME_FOLDER_MAP.items():
-        if mime_type.startswith(prefix):
-            result = {"category": category, "suggested_folder": base_folder}
-            if any(mime_type.startswith(dt) for dt in _DATE_ORGANIZED_TYPES):
-                parsed, source = _parse_year_month(taken_time), "captura"
-                if not parsed:
-                    parsed, source = _parse_year_month(created_time), "subida"
-                if parsed:
-                    year, month = parsed
-                    result["suggested_folder"] = f"{base_folder}/{year}/{_MONTH_NAMES[month]}"
-                    result["date_source"] = source
-            return result
-    return {"category": "otro", "suggested_folder": None}
-
-
-def _build_organize_plan(files: list[dict], only_media: bool) -> list[dict]:
-    """Calcula a qué carpeta iría cada archivo, sin mover nada."""
-    plan = []
-    for f in files:
-        mime = f.get("mimeType", "")
-        if mime == "application/vnd.google-apps.folder":
-            continue
-        if only_media and not any(mime.startswith(dt) for dt in _DATE_ORGANIZED_TYPES):
-            continue
-        classification = _fast_classify(
-            f["name"], mime, f.get("createdTime", ""),
-            (f.get("imageMediaMetadata") or {}).get("time", ""),
-        )
-        if not classification.get("suggested_folder"):
-            continue
-        plan.append({
-            "id": f["id"],
-            "name": f["name"],
-            "mimeType": mime,
-            "parents": f.get("parents", []),
-            "target_folder": classification["suggested_folder"],
-            "category": classification["category"],
-            "date_source": classification.get("date_source"),
-        })
-    return plan
+# Alias con guion bajo: nombres históricos que usan los tests
+_fast_classify = fast_classify
+_build_organize_plan = build_organize_plan
 
 
 # ─── Endpoints ──────────────────────────────────────────
@@ -170,27 +88,28 @@ def auto_organize_drive(request: Request, body: Optional[DriveOrganizeRequest] =
     if body.dry_run:
         return {"status": "ok", "data": {"dry_run": True, "count": len(plan), "items": plan}}
 
-    excluded = set(body.exclude_ids)
-    folder_cache: dict[str, str] = {}
-    results = []
-    for item in plan:
-        if item["id"] in excluded:
-            continue
-        target = item["target_folder"]
-        try:
-            if target not in folder_cache:
-                folder_cache[target] = get_or_create_folder(creds, target)
-            move_file(creds, item["id"], folder_cache[target], current_parents=item["parents"])
-            results.append({"id": item["id"], "name": item["name"], "action_taken": f"movido a {target}"})
-        except Exception as exc:  # noqa: BLE001 - se informa por archivo y se continúa
-            logger.warning("No se pudo mover %s: %s", item["id"], exc)
-            results.append({"id": item["id"], "name": item["name"], "action_taken": None, "error": str(exc)})
+    result = execute_organize_plan(creds, plan, set(body.exclude_ids))
+    return {"status": "ok", "data": {"dry_run": False, **result}}
 
-    moved = sum(1 for r in results if r["action_taken"])
-    return {"status": "ok", "data": {
-        "dry_run": False, "processed": len(results), "moved": moved,
-        "failed": len(results) - moved, "results": results,
-    }}
+
+# ─── Bandeja AIGlee/Entrada (fotos subidas desde PicSwipe) ───
+
+@router.get("/inbox")
+def get_inbox_status():
+    """Estado de la revisión automática de AIGlee/Entrada."""
+    return {"status": "ok", "data": drive_inbox.status()}
+
+
+@router.post("/inbox/process")
+@limiter.limit("15/minute")
+def process_inbox_now(request: Request):
+    """Coloca ya los archivos de AIGlee/Entrada, sin esperar al siguiente ciclo."""
+    result = drive_inbox.process_inbox(get_creds())
+    if result is None:
+        return JSONResponse(status_code=409, content={
+            "status": "error", "code": "INBOX_BUSY", "detail": "Ya se está procesando la bandeja",
+        })
+    return {"status": "ok", "data": result}
 
 
 @router.get("/folder/{folder_id}")

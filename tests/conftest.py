@@ -13,6 +13,8 @@ import pytest
 from cryptography.fernet import Fernet
 
 os.environ.setdefault("API_KEY", "")
+# Sin revisión periódica de la bandeja en tests (llamaría a Google)
+os.environ["INBOX_INTERVAL_MIN"] = "0"
 os.environ["TOKEN_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 
 
