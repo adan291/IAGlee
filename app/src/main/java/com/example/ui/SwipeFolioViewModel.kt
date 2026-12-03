@@ -86,6 +86,18 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
     private val _systemRequest = MutableStateFlow<SystemRequest?>(null)
     val systemRequest: StateFlow<SystemRequest?> = _systemRequest.asStateFlow()
 
+    /** Petición ya mostrada al usuario, a la espera de su respuesta. */
+    private var inFlightRequest: SystemRequest? = null
+
+    /**
+     * La UI la llama al abrir el diálogo del sistema. Se retira del estado para que, si Android
+     * recrea la pantalla (p. ej. al bloquear y desbloquear), no se vuelva a lanzar.
+     */
+    fun onSystemRequestLaunched(request: SystemRequest) {
+        inFlightRequest = request
+        if (_systemRequest.value === request) _systemRequest.value = null
+    }
+
     private val workManager = WorkManager.getInstance(application)
 
     val theme: StateFlow<AppTheme> = prefs.theme
@@ -270,8 +282,8 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Resultado del diálogo del sistema. */
     fun onSystemRequestResult(granted: Boolean) {
-        val request = _systemRequest.value ?: return
-        _systemRequest.value = null
+        val request = inFlightRequest ?: return
+        inFlightRequest = null
         if (!granted) {
             _snackbarMessage.value = "Cancelado: no se ha cambiado nada en la galería"
             return

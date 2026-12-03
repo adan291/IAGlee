@@ -217,7 +217,23 @@ fun SwipeFolioApp(
     val systemRequest by viewModel.systemRequest.collectAsStateWithLifecycle()
     LaunchedEffect(systemRequest) {
         systemRequest?.let {
+            viewModel.onSystemRequestLaunched(it)
             systemRequestLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build())
+        }
+    }
+
+    // Android 13+: permiso para mostrar la notificación de progreso de la subida.
+    // Se sube igual aunque lo deniegue; solo no verá la barra de progreso.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> viewModel.uploadToDrive() }
+    val startDriveUpload: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !isGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.uploadToDrive()
         }
     }
 
@@ -346,7 +362,7 @@ fun SwipeFolioApp(
                             },
                             onPickWholeGallery = if (uiState.gallerySupported) onPickWholeGalleryAction else null,
                             onApplyGalleryMoves = { viewModel.applyGalleryMoves() },
-                            onUploadToDrive = { viewModel.uploadToDrive() },
+                            onUploadToDrive = startDriveUpload,
                             currentTheme = currentTheme,
                             onSelectTheme = { viewModel.setTheme(it) },
                             onOpenTargetFolderPicker = {
