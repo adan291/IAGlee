@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import com.example.data.drive.DriveAuth
 import com.example.data.drive.DriveUploadWorker
 import com.example.data.storage.MediaStoreGalleryStore
+import com.example.ui.theme.AppTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -86,6 +87,14 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
     val systemRequest: StateFlow<SystemRequest?> = _systemRequest.asStateFlow()
 
     private val workManager = WorkManager.getInstance(application)
+
+    val theme: StateFlow<AppTheme> = prefs.theme
+        .map { AppTheme.fromKey(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppTheme.SYSTEM)
+
+    fun setTheme(theme: AppTheme) {
+        viewModelScope.launch { prefs.setTheme(theme.name) }
+    }
 
     /** Estado de la subida a Drive: pendientes (base de datos) + trabajo en segundo plano. */
     private val driveSyncUi: Flow<DriveSyncUi> = combine(
@@ -322,10 +331,9 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
             val targetId = targetFolderIdOverride
                 ?: uiState.value.activeFolder?.id
                 ?: repository.ensureStarterFolders()
-            val folder = repository.likeItemToFolder(item, targetId)
-            if (folder != null) {
-                _snackbarMessage.value = "Guardado en \"${folder.name}\""
-            }
+            // Sin aviso: el sello "GUARDAR" de la tarjeta ya lo indica, y un aviso por
+            // cada foto tapaba los botones al ir rápido
+            repository.likeItemToFolder(item, targetId)
         }
     }
 

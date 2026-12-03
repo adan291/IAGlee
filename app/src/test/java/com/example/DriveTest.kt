@@ -170,6 +170,20 @@ class DriveTest {
     }
 
     @Test
+    fun `lo guardado en Drive no se reubica tambien en la galeria`() = runBlocking {
+        saveToDrive("a.jpg", byteArrayOf(1))
+        assertEquals(1, repository.pendingDriveUploads.first().size)
+        assertEquals(0, repository.pendingGalleryMoves.first().size)
+    }
+
+    @Test
+    fun `tema guardado desconocido vuelve a automatico`() {
+        assertEquals(com.example.ui.theme.AppTheme.ROSE, com.example.ui.theme.AppTheme.fromKey("ROSE"))
+        assertEquals(com.example.ui.theme.AppTheme.SYSTEM, com.example.ui.theme.AppTheme.fromKey("BORRADO"))
+        assertEquals(com.example.ui.theme.AppTheme.SYSTEM, com.example.ui.theme.AppTheme.fromKey(null))
+    }
+
+    @Test
     fun `solo se sube lo de la carpeta Drive`() = runBlocking {
         val favId = repository.ensureStarterFolders()
         val id = db.dao().insertMediaItem(

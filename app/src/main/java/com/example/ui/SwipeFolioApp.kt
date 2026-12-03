@@ -8,6 +8,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -155,6 +158,7 @@ fun SwipeFolioApp(
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val currentTheme by viewModel.theme.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -252,7 +256,7 @@ fun SwipeFolioApp(
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+
             bottomBar = {
                 if (!useNavRail && !currentRoute.startsWith("folder_detail")) {
                     NavigationBar(
@@ -343,6 +347,8 @@ fun SwipeFolioApp(
                             onPickWholeGallery = if (uiState.gallerySupported) onPickWholeGalleryAction else null,
                             onApplyGalleryMoves = { viewModel.applyGalleryMoves() },
                             onUploadToDrive = { viewModel.uploadToDrive() },
+                            currentTheme = currentTheme,
+                            onSelectTheme = { viewModel.setTheme(it) },
                             onOpenTargetFolderPicker = {
                                 showTargetFolderSheet = true
                             },
@@ -432,6 +438,15 @@ fun SwipeFolioApp(
                 }
             }
         }
+
+        // Avisos arriba, bajo la barra de estado: abajo tapaban los botones de deslizar
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        )
     }
 
     if (showPartialAccessDialog) {

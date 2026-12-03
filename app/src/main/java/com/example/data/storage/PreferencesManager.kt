@@ -13,6 +13,14 @@ private val Context.dataStore by preferencesDataStore(name = "swipefolio_prefs")
 class PreferencesManager(private val context: Context) {
     private val keyActiveFolderId = longPreferencesKey("active_folder_id")
     private val keyLastSourceLabel = stringPreferencesKey("last_source_label")
+    private val keyTheme = stringPreferencesKey("theme")
+
+    /** Nombre del tema elegido (AppTheme.name); null = automático. */
+    val theme: Flow<String?> = context.dataStore.data.map { prefs -> prefs[keyTheme] }
+
+    suspend fun setTheme(name: String) {
+        context.dataStore.edit { prefs -> prefs[keyTheme] = name }
+    }
 
     val activeFolderId: Flow<Long?> = context.dataStore.data.map { prefs ->
         prefs[keyActiveFolderId]

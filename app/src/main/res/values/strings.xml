@@ -8,7 +8,7 @@
 
     <!-- Swipe Deck -->
     <string name="deck_title">SwipeFolio</string>
-    <string name="deck_saving_in">Guardando en</string>
+    <string name="deck_saving_in">Desliza → para guardar en</string>
     <string name="deck_pick_media">Elegir de Galería</string>
     <string name="deck_pick_folder">Abrir Carpeta</string>
     <string name="deck_add_more">Añadir</string>
@@ -67,11 +67,11 @@
     <!-- Galería real -->
     <string name="deck_pick_whole_gallery">Revisar toda la galería</string>
     <string name="deck_pick_whole_gallery_hint">Sin copias: guarda y borra los originales</string>
-    <string name="gallery_pending_moves">%1$d guardado(s) pendientes de colocar en la galería</string>
-    <string name="gallery_apply">Aplicar</string>
+    <string name="gallery_pending_moves">%1$d foto(s) listas para pasar a su álbum de la galería</string>
+    <string name="gallery_apply">Mover</string>
     <string name="gallery_applying">Colocando…</string>
     <!-- Google Drive -->
-    <string name="drive_pending">%1$d para subir a Drive (AIGlee los colocará por fecha)</string>
+    <string name="drive_pending">%1$d foto(s) listas para subir a Drive</string>
     <string name="drive_uploading">Subiendo a Drive…</string>
     <string name="drive_uploading_progress">Subiendo a Drive… %1$d de %2$d</string>
     <string name="drive_failed">%1$d sin subir: se reintentará con conexión</string>

@@ -27,8 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Palette
+import com.example.ui.theme.AppTheme
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -97,9 +100,12 @@ fun SwipeScreen(
     /** null si el dispositivo no permite trabajar con la galería real (Android < 11). */
     onPickWholeGallery: (() -> Unit)? = null,
     onApplyGalleryMoves: () -> Unit = {},
-    onUploadToDrive: () -> Unit = {}
+    onUploadToDrive: () -> Unit = {},
+    currentTheme: AppTheme = AppTheme.SYSTEM,
+    onSelectTheme: (AppTheme) -> Unit = {}
 ) {
     var programmaticSwipe by remember { mutableStateOf<ProgrammaticSwipeRequest?>(null) }
+    var showThemeMenu by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
     var showClearQueueConfirm by remember { mutableStateOf(false) }
 
@@ -131,7 +137,7 @@ fun SwipeScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 val statusSubtitle = if (uiState.queuedItems.isNotEmpty()) {
-                    "${uiState.queuedItems.size} en cola · ${uiState.lastSourceLabel}"
+                    "Quedan ${uiState.queuedItems.size} por revisar"
                 } else {
                     "Organiza con un gesto"
                 }
@@ -142,6 +148,45 @@ fun SwipeScreen(
                 )
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                IconButton(
+                    onClick = { showThemeMenu = true },
+                    modifier = Modifier.testTag("theme_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = "Cambiar tema",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                DropdownMenu(expanded = showThemeMenu, onDismissRequest = { showThemeMenu = false }) {
+                    AppTheme.entries.forEach { theme ->
+                        DropdownMenuItem(
+                            text = { Text(theme.label) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.preview)
+                                        .border(
+                                            width = if (theme == currentTheme) 3.dp else 1.dp,
+                                            color = if (theme == currentTheme) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.outline,
+                                            shape = CircleShape
+                                        )
+                                )
+                            },
+                            onClick = {
+                                showThemeMenu = false
+                                onSelectTheme(theme)
+                            },
+                            modifier = Modifier.testTag("theme_${theme.name}")
+                        )
+                    }
+                }
+            }
             Box {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -241,6 +286,7 @@ fun SwipeScreen(
                         )
                     }
                 }
+            }
             }
         }
 

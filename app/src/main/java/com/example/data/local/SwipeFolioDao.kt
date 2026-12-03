@@ -99,6 +99,8 @@ interface SwipeFolioDao {
         SELECT * FROM media_items
         WHERE isMediaStore = 1 AND status = 'SAVED' AND folderId IS NOT NULL
           AND (appliedFolderId IS NULL OR appliedFolderId != folderId)
+          -- Lo de la carpeta Drive va a la nube: no se reubica también en la galería
+          AND folderId NOT IN (SELECT id FROM folders WHERE isDriveSync = 1)
         ORDER BY updatedAt ASC
         """
     )
@@ -109,6 +111,8 @@ interface SwipeFolioDao {
         SELECT * FROM media_items
         WHERE isMediaStore = 1 AND status = 'SAVED' AND folderId IS NOT NULL
           AND (appliedFolderId IS NULL OR appliedFolderId != folderId)
+          -- Lo de la carpeta Drive va a la nube: no se reubica también en la galería
+          AND folderId NOT IN (SELECT id FROM folders WHERE isDriveSync = 1)
         """
     )
     suspend fun getPendingGalleryMovesOnce(): List<MediaItemEntity>
