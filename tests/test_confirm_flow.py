@@ -6,6 +6,9 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.main import _needs_confirmation as needs_confirmation, DESTRUCTIVE_TASKS
 
+# Los routers importan get_creds directamente; sin esto los tests usarían los tokens reales
+pytestmark = pytest.mark.usefixtures("patch_router_creds")
+
 
 @pytest.fixture
 def client():

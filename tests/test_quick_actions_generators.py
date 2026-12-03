@@ -17,6 +17,9 @@ from app.quick_actions import (
     VALID_ACTIONS,
 )
 
+# Los routers importan get_creds directamente; sin esto los tests usarían los tokens reales
+pytestmark = pytest.mark.usefixtures("patch_router_creds")
+
 
 # ---------------------------------------------------------------------------
 # Fixtures

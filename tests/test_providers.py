@@ -346,8 +346,8 @@ class TestProviderEndpoints:
         assert "storage" in data["data"]
         assert "auth" in data["data"]
         # Google debe estar registrado por el startup
-        assert "gmail" in data["data"]["email"]["available"]
-        assert "google_drive" in data["data"]["storage"]["available"]
+        assert "google" in data["data"]["email"]["available"]
+        assert "google" in data["data"]["storage"]["available"]
 
     def test_switch_provider_unknown_returns_400(self) -> None:
         """POST /providers/switch con proveedor desconocido retorna 400."""

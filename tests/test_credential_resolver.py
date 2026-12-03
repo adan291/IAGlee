@@ -129,32 +129,35 @@ class TestResolveAll:
             provider_ids = {r.provider_id for r in results}
             assert provider_ids == {"google", "microsoft"}
 
-    def test_raises_if_any_provider_disconnected(self, temp_db: Path, resolver: CredentialResolver) -> None:
-        """Verifica que lanza error si algún proveedor del tipo está desconectado."""
+    def test_skips_disconnected_provider(self, temp_db: Path, resolver: CredentialResolver) -> None:
+        """Un proveedor desconectado se omite; se devuelven solo los conectados."""
         with patch("app.cache.DB_PATH", temp_db):
             save_token("google", {"token": "g_tok", "provider": "google"})
             save_token("microsoft", {"token": "ms_tok", "provider": "microsoft"})
             update_connection_state("microsoft", connected=False)
 
-            with pytest.raises(ProviderNotConnectedError) as exc_info:
-                resolver.resolve_all("email")
-            assert exc_info.value.provider_id == "microsoft"
+            results = resolver.resolve_all("email")
+            assert [r.provider_id for r in results] == ["google"]
 
-    def test_raises_if_any_provider_missing(self, temp_db: Path, resolver: CredentialResolver) -> None:
-        """Verifica que lanza error si algún proveedor registrado no tiene token."""
+    def test_skips_provider_without_token(self, temp_db: Path, resolver: CredentialResolver) -> None:
+        """Un proveedor sin token se omite."""
         with patch("app.cache.DB_PATH", temp_db):
             save_token("google", {"token": "g_tok", "provider": "google"})
-            # microsoft no tiene token
 
-            with pytest.raises(ProviderNotConnectedError) as exc_info:
-                resolver.resolve_all("email")
-            assert exc_info.value.provider_id == "microsoft"
+            results = resolver.resolve_all("email")
+            assert [r.provider_id for r in results] == ["google"]
 
-    def test_returns_empty_for_unknown_type(self, temp_db: Path, resolver: CredentialResolver) -> None:
-        """Verifica que retorna lista vacía para un tipo desconocido."""
+    def test_raises_when_none_connected(self, temp_db: Path, resolver: CredentialResolver) -> None:
+        """Si ningún proveedor del tipo está conectado, lanza ProviderNotConnectedError."""
         with patch("app.cache.DB_PATH", temp_db):
-            results = resolver.resolve_all("unknown_type")
-            assert results == []
+            with pytest.raises(ProviderNotConnectedError):
+                resolver.resolve_all("email")
+
+    def test_raises_for_unknown_type(self, temp_db: Path, resolver: CredentialResolver) -> None:
+        """Un tipo desconocido no tiene proveedores y lanza ProviderNotConnectedError."""
+        with patch("app.cache.DB_PATH", temp_db):
+            with pytest.raises(ProviderNotConnectedError):
+                resolver.resolve_all("unknown_type")
 
     def test_resolves_storage_providers(self, temp_db: Path, resolver: CredentialResolver) -> None:
         """Verifica que resuelve credenciales de todos los proveedores de storage."""

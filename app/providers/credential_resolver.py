@@ -91,8 +91,8 @@ class CredentialResolver:
     def resolve_all(self, provider_type: str) -> list[ResolvedCredentials]:
         """Resuelve credenciales para todos los proveedores conectados de un tipo.
 
-        Verifica que TODOS los proveedores registrados del tipo dado estén conectados.
-        Si alguno no está conectado, lanza ProviderNotConnectedError (fail-closed).
+        Omite los proveedores sin token o desconectados. Si no queda ninguno
+        conectado, lanza ProviderNotConnectedError.
 
         Args:
             provider_type: Tipo de proveedor ("email" o "storage").
@@ -101,7 +101,7 @@ class CredentialResolver:
             Lista de ResolvedCredentials para cada proveedor conectado del tipo.
 
         Raises:
-            ProviderNotConnectedError: Si algún proveedor registrado del tipo no está conectado.
+            ProviderNotConnectedError: Si ningún proveedor del tipo está conectado.
         """
         registered_ids = PROVIDER_TYPE_MAP.get(provider_type, [])
 

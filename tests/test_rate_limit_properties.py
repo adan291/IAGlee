@@ -91,7 +91,13 @@ def test_rate_limiting_rejects_excess_requests(
 
     mock_list_emails_result = {"emails": [], "nextPageToken": None, "totalEstimate": 0}
 
+    # Los routers importan get_creds directamente: hay que parchearlo en cada uno
     with patch("app.deps.get_creds", return_value=mock_creds), \
+         patch("app.routers.gmail.get_creds", return_value=mock_creds), \
+         patch("app.routers.drive.get_creds", return_value=mock_creds), \
+         patch("app.routers.agents.get_creds", return_value=mock_creds), \
+         patch("app.routers.misc.get_creds", return_value=mock_creds), \
+         patch("app.routers.misc.CommandAgent", return_value=mock_agent_instance), \
          patch("app.routers.gmail.list_emails", return_value=mock_list_emails_result), \
          patch("app.routers.gmail.get_email_content", return_value={"id": "1", "from": "a@b.com", "subject": "test", "body": "test"}), \
          patch("app.routers.gmail.classify_email", return_value={"category": "normal", "action": "keep"}), \
@@ -173,7 +179,13 @@ def test_rate_limit_response_includes_retry_after(
 
     mock_list_emails_result = {"emails": [], "nextPageToken": None, "totalEstimate": 0}
 
+    # Los routers importan get_creds directamente: hay que parchearlo en cada uno
     with patch("app.deps.get_creds", return_value=mock_creds), \
+         patch("app.routers.gmail.get_creds", return_value=mock_creds), \
+         patch("app.routers.drive.get_creds", return_value=mock_creds), \
+         patch("app.routers.agents.get_creds", return_value=mock_creds), \
+         patch("app.routers.misc.get_creds", return_value=mock_creds), \
+         patch("app.routers.misc.CommandAgent", return_value=mock_agent_instance), \
          patch("app.routers.gmail.list_emails", return_value=mock_list_emails_result), \
          patch("app.routers.gmail.get_email_content", return_value={"id": "1", "from": "a@b.com", "subject": "test", "body": "test"}), \
          patch("app.routers.gmail.classify_email", return_value={"category": "normal", "action": "keep"}), \
