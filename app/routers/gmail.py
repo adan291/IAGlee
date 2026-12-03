@@ -13,7 +13,7 @@ from app.ai_engine import classify_email, RateLimitError
 from app.cache import cache_emails, get_cached_emails, invalidate_email_cache, invalidate_provider_email_cache, save_classifications, get_classifications
 from app.deps import get_creds, limiter
 from app.services.multi_email import MultiProviderEmailService
-from app.providers.exceptions import ProviderNotConnectedError
+from app.providers.exceptions import ProviderNotConnectedError, TokenRefreshError
 
 router = APIRouter(prefix="/gmail", tags=["gmail"])
 
