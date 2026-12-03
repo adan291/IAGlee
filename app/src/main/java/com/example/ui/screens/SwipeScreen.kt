@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -92,7 +93,10 @@ fun SwipeScreen(
     onRequeueSkipped: () -> Unit,
     onClearQueue: () -> Unit,
     onOpenViewer: (MediaItemEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** null si el dispositivo no permite trabajar con la galería real (Android < 11). */
+    onPickWholeGallery: (() -> Unit)? = null,
+    onApplyGalleryMoves: () -> Unit = {}
 ) {
     var programmaticSwipe by remember { mutableStateOf<ProgrammaticSwipeRequest?>(null) }
     var showAddMenu by remember { mutableStateOf(false) }
@@ -171,6 +175,26 @@ fun SwipeScreen(
                     expanded = showAddMenu,
                     onDismissRequest = { showAddMenu = false }
                 ) {
+                    if (onPickWholeGallery != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(stringResource(R.string.deck_pick_whole_gallery))
+                                    Text(
+                                        stringResource(R.string.deck_pick_whole_gallery_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Collections, contentDescription = null) },
+                            onClick = {
+                                showAddMenu = false
+                                onPickWholeGallery()
+                            },
+                            modifier = Modifier.testTag("menu_pick_whole_gallery")
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.deck_pick_media)) },
                         leadingIcon = {
@@ -266,6 +290,16 @@ fun SwipeScreen(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
+
+        if (uiState.pendingGalleryMoveCount > 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+            PendingGalleryBanner(
+                count = uiState.pendingGalleryMoveCount,
+                applying = uiState.isApplyingGallery,
+                onApply = onApplyGalleryMoves,
+                modifier = Modifier.widthIn(max = 600.dp)
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -391,6 +425,7 @@ fun SwipeScreen(
                 onPickGalleryMedia = onPickGalleryMedia,
                 onPickDeviceFolder = onPickDeviceFolder,
                 onRequeueSkipped = onRequeueSkipped,
+                onPickWholeGallery = onPickWholeGallery,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -421,6 +456,42 @@ fun SwipeScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PendingGalleryBanner(
+    count: Int,
+    applying: Boolean,
+    onApply: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pending_gallery_banner")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.gallery_pending_moves, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onApply,
+                enabled = !applying,
+                modifier = Modifier.testTag("apply_gallery_button")
+            ) {
+                Text(stringResource(if (applying) R.string.gallery_applying else R.string.gallery_apply))
+            }
+        }
     }
 }
 
@@ -469,7 +540,8 @@ private fun EmptyDeckState(
     onPickGalleryMedia: () -> Unit,
     onPickDeviceFolder: () -> Unit,
     onRequeueSkipped: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPickWholeGallery: (() -> Unit)? = null
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -533,7 +605,57 @@ private fun EmptyDeckState(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                Button(
+                if (onPickWholeGallery != null) {
+                    // Opción recomendada: trabaja con los originales, sin duplicar espacio
+                    Button(
+                        onClick = onPickWholeGallery,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(vertical = 14.dp, horizontal = 20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("empty_pick_whole_gallery_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Collections,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.deck_pick_whole_gallery),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                val pickButtonModifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("empty_pick_gallery_button")
+                if (onPickWholeGallery != null) {
+                    OutlinedButton(
+                        onClick = onPickGalleryMedia,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(vertical = 14.dp, horizontal = 20.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = pickButtonModifier
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.deck_pick_media),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                } else Button(
                     onClick = onPickGalleryMedia,
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(vertical = 14.dp, horizontal = 20.dp),

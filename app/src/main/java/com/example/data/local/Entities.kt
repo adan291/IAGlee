@@ -52,8 +52,21 @@ data class MediaItemEntity(
     val status: MediaStatus = MediaStatus.QUEUED,
     val folderId: Long? = null,
     val addedAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /**
+     * true = el elemento es la foto/vídeo original de la galería (URI de MediaStore).
+     * No se copia: guardar o borrar se aplica al archivo real, en lote, con el diálogo del sistema.
+     */
+    val isMediaStore: Boolean = false,
+    /** Fecha de captura (MediaStore.DATE_TAKEN), si se conoce. */
+    val dateTakenMs: Long? = null,
+    /** Carpeta en la que el archivo real de la galería ya está colocado (null = en su sitio original). */
+    val appliedFolderId: Long? = null
 ) {
+    /** Guardado en una carpeta, pero el archivo real de la galería aún no se ha movido. */
+    val hasPendingGalleryMove: Boolean
+        get() = isMediaStore && status == MediaStatus.SAVED && folderId != null && appliedFolderId != folderId
+
     /**
      * Best URI string for displaying/playing/sharing: prefers existing durable local copy,
      * otherwise the SAF saved URI or original content URI.

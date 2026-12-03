@@ -59,7 +59,8 @@ class ExampleRobolectricTest {
         repository = SwipeFolioRepository(
             dao = db.dao(),
             storage = MediaStorageHelper(context),
-            prefs = PreferencesManager(context)
+            prefs = PreferencesManager(context),
+            gallery = FakeGalleryStore()
         )
     }
 

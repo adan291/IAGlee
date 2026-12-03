@@ -86,4 +86,36 @@ interface SwipeFolioDao {
 
     @Query("SELECT COUNT(*) FROM media_items WHERE status = 'SKIPPED'")
     fun observeSkippedCount(): Flow<Int>
+
+    // ─── Galería real (MediaStore) ───────────────────────────
+
+    /** URIs ya conocidas en cualquier estado: evita reimportar lo que ya está en cola, carpeta o papelera. */
+    @Query("SELECT sourceUri FROM media_items")
+    suspend fun getAllSourceUris(): List<String>
+
+    /** Guardados en carpeta cuyo archivo real todavía no se ha movido. */
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isMediaStore = 1 AND status = 'SAVED' AND folderId IS NOT NULL
+          AND (appliedFolderId IS NULL OR appliedFolderId != folderId)
+        ORDER BY updatedAt ASC
+        """
+    )
+    fun observePendingGalleryMoves(): Flow<List<MediaItemEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isMediaStore = 1 AND status = 'SAVED' AND folderId IS NOT NULL
+          AND (appliedFolderId IS NULL OR appliedFolderId != folderId)
+        """
+    )
+    suspend fun getPendingGalleryMovesOnce(): List<MediaItemEntity>
+
+    @Query("UPDATE media_items SET appliedFolderId = :folderId, updatedAt = :now WHERE id = :id")
+    suspend fun markGalleryMoveApplied(id: Long, folderId: Long, now: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM media_items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 }

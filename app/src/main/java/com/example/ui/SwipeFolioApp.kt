@@ -1,6 +1,10 @@
 package com.example.ui
 
+import android.Manifest
+import android.app.Activity
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -99,6 +103,19 @@ private val TopDestinations = listOf(
     )
 )
 
+private fun galleryReadPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO
+    )
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
 @Composable
 fun SwipeFolioApp(
     viewModel: SwipeFolioViewModel = viewModel()
@@ -132,6 +149,26 @@ fun SwipeFolioApp(
     ) { treeUri ->
         if (treeUri != null) {
             viewModel.importFromSafFolder(treeUri)
+        }
+    }
+
+    // Permiso de lectura de la galería completa. En Android 14+ basta el acceso parcial.
+    val galleryPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) viewModel.importFromGallery() else viewModel.onGalleryPermissionDenied()
+    }
+
+    // Diálogo del sistema para mover o enviar a la papelera fotos de la galería
+    val systemRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.onSystemRequestResult(result.resultCode == Activity.RESULT_OK)
+    }
+    val systemRequest by viewModel.systemRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(systemRequest) {
+        systemRequest?.let {
+            systemRequestLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build())
         }
     }
 
@@ -258,6 +295,12 @@ fun SwipeFolioApp(
                             onPickDeviceFolder = {
                                 folderPickerLauncher.launch(null)
                             },
+                            onPickWholeGallery = if (uiState.gallerySupported) {
+                                { galleryPermissionLauncher.launch(galleryReadPermissions()) }
+                            } else {
+                                null
+                            },
+                            onApplyGalleryMoves = { viewModel.applyGalleryMoves() },
                             onOpenTargetFolderPicker = {
                                 showTargetFolderSheet = true
                             },

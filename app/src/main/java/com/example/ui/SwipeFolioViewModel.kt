@@ -12,6 +12,8 @@ import com.example.data.local.FolderWithCount
 import com.example.data.local.MediaItemEntity
 import com.example.data.local.SwipeFolioDatabase
 import com.example.data.repository.SwipeFolioRepository
+import android.content.IntentSender
+import com.example.data.storage.MediaStoreGalleryStore
 import com.example.data.storage.MediaStorageHelper
 import com.example.data.storage.PreferencesManager
 import kotlinx.coroutines.flow.Flow
@@ -31,19 +33,35 @@ data class SwipeFolioUiState(
     val skippedCount: Int = 0,
     val canUndo: Boolean = false,
     val lastSourceLabel: String = "Galería",
-    val isImporting: Boolean = false
+    val isImporting: Boolean = false,
+    /** Guardados en carpeta cuyo archivo real de la galería aún no se ha movido. */
+    val pendingGalleryMoveCount: Int = 0,
+    /** Android 11+: se puede trabajar con la galería real (mover/borrar originales). */
+    val gallerySupported: Boolean = false,
+    val isApplyingGallery: Boolean = false
 )
+
+/** Petición al sistema que necesita la confirmación del usuario (diálogo de Android). */
+sealed class SystemRequest(val intentSender: IntentSender) {
+    class MoveGallery(sender: IntentSender, val items: List<MediaItemEntity>) : SystemRequest(sender)
+    class TrashGallery(sender: IntentSender, val items: List<MediaItemEntity>) : SystemRequest(sender)
+}
 
 class SwipeFolioViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = SwipeFolioDatabase.getInstance(application)
     private val storage = MediaStorageHelper(application)
     private val prefs = PreferencesManager(application)
-    private val repository = SwipeFolioRepository(database.dao(), storage, prefs)
+    private val gallery = MediaStoreGalleryStore(application)
+    private val repository = SwipeFolioRepository(database.dao(), storage, prefs, gallery)
 
     private val _isImporting = MutableStateFlow(false)
+    private val _isApplyingGallery = MutableStateFlow(false)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+
+    private val _systemRequest = MutableStateFlow<SystemRequest?>(null)
+    val systemRequest: StateFlow<SystemRequest?> = _systemRequest.asStateFlow()
 
     val uiState: StateFlow<SwipeFolioUiState> = combine(
         repository.foldersWithCount,
@@ -53,7 +71,9 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
         repository.skippedCount,
         repository.canUndo,
         repository.lastSourceLabel,
-        _isImporting
+        _isImporting,
+        repository.pendingGalleryMoves,
+        _isApplyingGallery
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val folders = values[0] as List<FolderWithCount>
@@ -66,6 +86,9 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
         val canUndo = values[5] as Boolean
         val sourceLabel = (values[6] as String?) ?: "Galería"
         val importing = values[7] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val pendingMoves = values[8] as List<MediaItemEntity>
+        val applying = values[9] as Boolean
 
         val activeFolder = folders.firstOrNull { it.folder.id == activeId }?.folder
             ?: folders.firstOrNull()?.folder
@@ -78,7 +101,10 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
             skippedCount = skipped,
             canUndo = canUndo,
             lastSourceLabel = sourceLabel,
-            isImporting = importing
+            isImporting = importing,
+            pendingGalleryMoveCount = pendingMoves.size,
+            gallerySupported = gallery.isSupported,
+            isApplyingGallery = applying
         )
     }.stateIn(
         scope = viewModelScope,
@@ -98,6 +124,77 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
 
     fun observeFolderItems(folderId: Long): Flow<List<MediaItemEntity>> =
         repository.observeFolderItems(folderId)
+
+    // ─── Galería real ────────────────────────────────────────
+
+    fun importFromGallery() {
+        viewModelScope.launch {
+            _isImporting.value = true
+            val result = runCatching { repository.importFromGallery() }
+            _isImporting.value = false
+            _snackbarMessage.value = result.fold(
+                onSuccess = {
+                    if (it.addedCount > 0) "${it.addedCount} foto(s) y vídeo(s) de la galería en tu cola"
+                    else "No hay fotos nuevas en la galería"
+                },
+                onFailure = { "No se pudo leer la galería: ${it.message}" }
+            )
+        }
+    }
+
+    fun onGalleryPermissionDenied() {
+        _snackbarMessage.value = "Sin permiso no se puede leer la galería. Puedes elegir fotos sueltas con \"Elegir de Galería\"."
+    }
+
+    /** Pide permiso para mover a sus álbumes las fotos guardadas en carpetas. */
+    fun applyGalleryMoves() {
+        viewModelScope.launch {
+            val items = repository.pendingGalleryMovesOnce()
+            if (items.isEmpty()) return@launch
+            val sender = gallery.buildWriteRequest(items.map { Uri.parse(it.sourceUri) })
+            if (sender == null) {
+                _snackbarMessage.value = "Tu versión de Android no permite mover fotos de la galería"
+                return@launch
+            }
+            _systemRequest.value = SystemRequest.MoveGallery(sender, items)
+        }
+    }
+
+    private fun requestGalleryTrash(items: List<MediaItemEntity>) {
+        if (items.isEmpty()) return
+        val sender = gallery.buildTrashRequest(items.map { Uri.parse(it.sourceUri) }) ?: return
+        _systemRequest.value = SystemRequest.TrashGallery(sender, items)
+    }
+
+    /** Resultado del diálogo del sistema. */
+    fun onSystemRequestResult(granted: Boolean) {
+        val request = _systemRequest.value ?: return
+        _systemRequest.value = null
+        if (!granted) {
+            _snackbarMessage.value = "Cancelado: no se ha cambiado nada en la galería"
+            return
+        }
+        viewModelScope.launch {
+            when (request) {
+                is SystemRequest.MoveGallery -> {
+                    _isApplyingGallery.value = true
+                    val result = repository.applyGalleryMoves(request.items)
+                    _isApplyingGallery.value = false
+                    _snackbarMessage.value = if (result.failed == 0) {
+                        "${result.moved} archivo(s) colocados en Galería › SwipeFolio"
+                    } else {
+                        "${result.moved} colocados, ${result.failed} no se pudieron mover"
+                    }
+                }
+                is SystemRequest.TrashGallery -> {
+                    // El sistema ya los ha enviado a su papelera (recuperables 30 días)
+                    repository.finalizeGalleryTrash(request.items)
+                    _snackbarMessage.value =
+                        "${request.items.size} archivo(s) enviados a la papelera del móvil (30 días para recuperarlos)"
+                }
+            }
+        }
+    }
 
     fun importFromPicker(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -244,6 +341,10 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun permanentlyDelete(item: MediaItemEntity) {
+        if (item.isMediaStore) {
+            requestGalleryTrash(listOf(item))
+            return
+        }
         viewModelScope.launch {
             val physical = repository.permanentlyDeleteItem(item)
             _snackbarMessage.value = if (physical) {
@@ -257,11 +358,15 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
     fun emptyTrash() {
         viewModelScope.launch {
             val summary = repository.emptyTrash()
-            _snackbarMessage.value = if (summary.physicallyDeletedCount > 0) {
-                "Papelera vaciada (${summary.physicallyDeletedCount} archivo(s) borrados)"
-            } else {
-                "Papelera vaciada (${summary.removedCount} elemento(s))"
+            if (summary.removedCount > 0) {
+                _snackbarMessage.value = if (summary.physicallyDeletedCount > 0) {
+                    "Papelera vaciada (${summary.physicallyDeletedCount} archivo(s) borrados)"
+                } else {
+                    "Papelera vaciada (${summary.removedCount} elemento(s))"
+                }
             }
+            // Las fotos de la galería necesitan la confirmación del sistema
+            requestGalleryTrash(summary.galleryItemsPending)
         }
     }
 

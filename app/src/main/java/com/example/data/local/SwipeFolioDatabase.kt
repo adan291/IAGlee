@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class SwipeFolioConverters {
     @TypeConverter
@@ -23,10 +25,21 @@ class SwipeFolioConverters {
         runCatching { MediaStatus.valueOf(value) }.getOrDefault(MediaStatus.QUEUED)
 }
 
+/** v1 -> v2: soporte de la galería real (MediaStore) sin copiar archivos. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `media_items` ADD COLUMN `isMediaStore` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `media_items` ADD COLUMN `dateTakenMs` INTEGER")
+        db.execSQL("ALTER TABLE `media_items` ADD COLUMN `appliedFolderId` INTEGER")
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+
 @Database(
     entities = [FolderEntity::class, MediaItemEntity::class],
-    version = 1,
-    exportSchema = false
+    version = 2,
+    exportSchema = true
 )
 @TypeConverters(SwipeFolioConverters::class)
 abstract class SwipeFolioDatabase : RoomDatabase() {
@@ -38,12 +51,14 @@ abstract class SwipeFolioDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): SwipeFolioDatabase {
             return INSTANCE ?: synchronized(this) {
+                // Sin fallbackToDestructiveMigration: perder la base de datos borraría a qué
+                // carpeta pertenece cada foto. Cada cambio de esquema debe traer su migración.
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     SwipeFolioDatabase::class.java,
                     "swipefolio.db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }

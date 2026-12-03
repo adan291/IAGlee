@@ -7,10 +7,16 @@ import com.example.data.local.MediaItemEntity
 import com.example.data.local.MediaStatus
 import com.example.data.local.SwipeFolioDao
 import com.example.data.local.UndoEntry
+import com.example.data.storage.GalleryStore
 import com.example.data.storage.MediaStorageHelper
 import com.example.data.storage.PreferencesManager
 import com.example.data.storage.ScannedMediaMetadata
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,16 +28,23 @@ data class ImportResult(
 
 data class DeleteSummary(
     val removedCount: Int,
-    val physicallyDeletedCount: Int
+    val physicallyDeletedCount: Int,
+    val galleryItemsPending: List<MediaItemEntity> = emptyList()
 )
+
+const val GALLERY_LABEL = "Galería del móvil"
+
+data class GalleryApplyResult(val moved: Int, val failed: Int)
 
 class SwipeFolioRepository(
     private val dao: SwipeFolioDao,
     val storage: MediaStorageHelper,
-    private val prefs: PreferencesManager
+    private val prefs: PreferencesManager,
+    val gallery: GalleryStore
 ) {
 
     val foldersWithCount: Flow<List<FolderWithCount>> = dao.observeFoldersWithCount()
+    val pendingGalleryMoves: Flow<List<MediaItemEntity>> = dao.observePendingGalleryMoves()
     val queuedItems: Flow<List<MediaItemEntity>> = dao.observeQueuedItems()
     val trashedItems: Flow<List<MediaItemEntity>> = dao.observeTrashedItems()
     val skippedCount: Flow<Int> = dao.observeSkippedCount()
@@ -168,9 +181,26 @@ class SwipeFolioRepository(
         }
     }
 
+    /**
+     * Importa toda la galería real sin copiar nada. Omite lo que ya se conoce en cualquier
+     * estado (cola, carpeta, papelera u omitido), para no duplicar al reimportar.
+     */
+    suspend fun importFromGallery(): ImportResult {
+        val label = GALLERY_LABEL
+        val known = dao.getAllSourceUris().toHashSet()
+        val fresh = gallery.queryAll().filter { it.uriString !in known }
+        val inserted = insertScannedItems(fresh, sourceLabel = label, isFromSafSource = false)
+        prefs.setLastSourceLabel(label)
+        return ImportResult(inserted, label)
+    }
+
     suspend fun importFromPicker(uris: List<Uri>): ImportResult {
         if (uris.isEmpty()) return ImportResult(0, "Galería")
-        val metadataList = uris.map { storage.readUriMetadata(it) }
+        // Copias en paralelo (máx. 4): el permiso temporal del selector caduca, hay que copiar ya
+        val limit = Semaphore(4)
+        val metadataList = coroutineScope {
+            uris.map { uri -> async { limit.withPermit { storage.readUriMetadata(uri) } } }.awaitAll()
+        }
         val inserted = insertScannedItems(metadataList, sourceLabel = "Galería", isFromSafSource = false)
         prefs.setLastSourceLabel("Galería")
         return ImportResult(inserted, "Galería")
@@ -208,7 +238,9 @@ class SwipeFolioRepository(
                     isFromSafSource = isFromSafSource,
                     status = MediaStatus.QUEUED,
                     addedAt = now,
-                    updatedAt = now
+                    updatedAt = now,
+                    isMediaStore = meta.isMediaStore,
+                    dateTakenMs = meta.dateTakenMs
                 )
             } else if (existing.status == MediaStatus.SKIPPED) {
                 dao.updateMediaItem(
@@ -240,12 +272,18 @@ class SwipeFolioRepository(
         val previousLocalPath = item.localCopyPath
         val previousSafSaved = item.safSavedUri
 
-        val newLocalPath = storage.moveOrCopyToAppFolder(
-            existingLocalPath = previousLocalPath,
-            sourceUriString = item.effectiveUriString,
-            folderId = folder.id,
-            displayName = item.displayName
-        )
+        // Fotos de la galería: no se copian. El archivo real se mueve después, en lote
+        // (applyGalleryMoves), con el permiso del usuario. Mientras tanto, deshacer es gratis.
+        val newLocalPath = if (item.isMediaStore) {
+            previousLocalPath
+        } else {
+            storage.moveOrCopyToAppFolder(
+                existingLocalPath = previousLocalPath,
+                sourceUriString = item.effectiveUriString,
+                folderId = folder.id,
+                displayName = item.displayName
+            )
+        }
 
         val newSafUri = if (!folder.safTreeUri.isNullOrBlank()) {
             storage.copyToSafFolder(
@@ -405,7 +443,41 @@ class SwipeFolioRepository(
         )
     }
 
+    // ─── Galería real: aplicar cambios con permiso del usuario ─────────────
+
+    suspend fun pendingGalleryMovesOnce(): List<MediaItemEntity> = dao.getPendingGalleryMovesOnce()
+
+    /** Mueve los archivos reales a Pictures/SwipeFolio/<carpeta>. Llamar tras conceder el permiso. */
+    suspend fun applyGalleryMoves(items: List<MediaItemEntity>): GalleryApplyResult {
+        var moved = 0
+        var failed = 0
+        for (item in items) {
+            val folderId = item.folderId ?: continue
+            val folder = dao.getFolderById(folderId) ?: continue
+            if (gallery.moveToAlbum(Uri.parse(item.sourceUri), folder.name)) {
+                dao.markGalleryMoveApplied(item.id, folder.id)
+                moved++
+            } else {
+                failed++
+            }
+        }
+        return GalleryApplyResult(moved, failed)
+    }
+
+    /** Quita de la app los elementos que el sistema ya ha enviado a su papelera. */
+    suspend fun finalizeGalleryTrash(items: List<MediaItemEntity>) {
+        val ids = items.map { it.id }
+        deleteRecords(ids)
+        undoStack.removeAll { it.itemId in ids }
+        _canUndo.value = undoStack.isNotEmpty()
+    }
+
+    /**
+     * Borra un elemento. Las fotos de la galería no se borran aquí: devuelve false y el
+     * llamador debe pedir confirmación al sistema (gallery.buildTrashRequest).
+     */
     suspend fun permanentlyDeleteItem(item: MediaItemEntity): Boolean {
+        if (item.isMediaStore) return false
         val physicallyDeleted = storage.deletePhysicalCopies(
             localCopyPath = item.localCopyPath,
             safSavedUri = item.safSavedUri,
@@ -418,9 +490,13 @@ class SwipeFolioRepository(
         return physicallyDeleted
     }
 
+    /**
+     * Vacía la papelera de la app. Las fotos de la galería quedan fuera y se devuelven en
+     * [DeleteSummary.galleryItemsPending]: necesitan la confirmación del sistema.
+     */
     suspend fun emptyTrash(): DeleteSummary {
-        val trashed = dao.getTrashedItemsOnce()
-        val trashedIds = trashed.map { it.id }.toSet()
+        val (galleryItems, trashed) = dao.getTrashedItemsOnce().partition { it.isMediaStore }
+        val trashedIds = trashed.map { it.id }
         var physicalCount = 0
         for (item in trashed) {
             val deleted = storage.deletePhysicalCopies(
@@ -431,10 +507,14 @@ class SwipeFolioRepository(
             )
             if (deleted) physicalCount++
         }
-        dao.clearAllTrashedRecords()
+        deleteRecords(trashedIds)
         undoStack.removeAll { it.itemId in trashedIds }
         _canUndo.value = undoStack.isNotEmpty()
-        return DeleteSummary(removedCount = trashed.size, physicallyDeletedCount = physicalCount)
+        return DeleteSummary(
+            removedCount = trashed.size,
+            physicallyDeletedCount = physicalCount,
+            galleryItemsPending = galleryItems
+        )
     }
 
     suspend fun moveItemToFolder(item: MediaItemEntity, targetFolderId: Long): FolderEntity? {
@@ -447,6 +527,11 @@ class SwipeFolioRepository(
 
     suspend fun exportItemToGallery(item: MediaItemEntity, folderName: String): Boolean {
         return storage.exportToGallery(item, folderName)
+    }
+
+    /** En lotes: Android 11 trae SQLite con un máximo de 999 parámetros por consulta. */
+    private suspend fun deleteRecords(ids: List<Long>) {
+        ids.chunked(500).forEach { dao.deleteByIds(it) }
     }
 
     private fun recordUndo(entry: UndoEntry) {

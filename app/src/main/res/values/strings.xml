@@ -56,7 +56,7 @@
     <string name="trash_empty_title">Papelera vacía</string>
     <string name="trash_empty_subtitle">Las fotos, videos y archivos que deslices a la izquierda aparecerán aquí antes de borrarse.</string>
     <string name="trash_confirm_title">¿Vaciar papelera?</string>
-    <string name="trash_confirm_message">Se eliminarán permanentemente los archivos locales y de carpetas del dispositivo seleccionadas. Esta acción no se puede deshacer.</string>
+    <string name="trash_confirm_message">Las copias guardadas en la app se borrarán para siempre. Las fotos de la galería del móvil irán a la papelera del sistema, donde podrás recuperarlas durante 30 días; Android te pedirá confirmación.</string>
 
     <!-- Media Viewer -->
     <string name="viewer_close">Cerrar</string>
@@ -64,4 +64,10 @@
     <string name="viewer_pause">Pausar</string>
     <string name="viewer_mute">Silenciar</string>
     <string name="viewer_unmute">Activar sonido</string>
+    <!-- Galería real -->
+    <string name="deck_pick_whole_gallery">Revisar toda la galería</string>
+    <string name="deck_pick_whole_gallery_hint">Sin copias: guarda y borra los originales</string>
+    <string name="gallery_pending_moves">%1$d guardado(s) pendientes de colocar en la galería</string>
+    <string name="gallery_apply">Aplicar</string>
+    <string name="gallery_applying">Colocando…</string>
 </resources>

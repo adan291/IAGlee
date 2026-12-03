@@ -33,7 +33,9 @@ data class ScannedMediaMetadata(
     val mimeType: String,
     val mediaKind: MediaKind,
     val sizeBytes: Long,
-    val durationMs: Long
+    val durationMs: Long,
+    val dateTakenMs: Long? = null,
+    val isMediaStore: Boolean = false
 )
 
 class MediaStorageHelper(private val context: Context) {
