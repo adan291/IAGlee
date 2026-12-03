@@ -26,7 +26,9 @@ data class FolderEntity(
     val colorHex: Long,
     val safTreeUri: String? = null,
     val safDisplayName: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Carpeta "Drive": lo que se guarde aquí se sube a AIGlee/Entrada en Google Drive. */
+    val isDriveSync: Boolean = false
 )
 
 @Entity(
@@ -61,8 +63,17 @@ data class MediaItemEntity(
     /** Fecha de captura (MediaStore.DATE_TAKEN), si se conoce. */
     val dateTakenMs: Long? = null,
     /** Carpeta en la que el archivo real de la galería ya está colocado (null = en su sitio original). */
-    val appliedFolderId: Long? = null
+    val appliedFolderId: Long? = null,
+    /** ID del archivo en Google Drive una vez subido (null = no subido). */
+    val driveFileId: String? = null
 ) {
+    /**
+     * Clave estable para no subir dos veces el mismo elemento si una subida se corta
+     * tras completarse. Incluye addedAt para que no choque tras reinstalar (los id se reinician).
+     */
+    val driveKey: String
+        get() = "$id-$addedAt"
+
     /** Guardado en una carpeta, pero el archivo real de la galería aún no se ha movido. */
     val hasPendingGalleryMove: Boolean
         get() = isMediaStore && status == MediaStatus.SAVED && folderId != null && appliedFolderId != folderId

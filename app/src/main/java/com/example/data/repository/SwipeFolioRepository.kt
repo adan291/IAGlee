@@ -33,6 +33,7 @@ data class DeleteSummary(
 )
 
 const val GALLERY_LABEL = "Galería del móvil"
+const val DRIVE_FOLDER_NAME = "Drive"
 
 data class GalleryApplyResult(val moved: Int, val failed: Int)
 
@@ -45,6 +46,7 @@ class SwipeFolioRepository(
 
     val foldersWithCount: Flow<List<FolderWithCount>> = dao.observeFoldersWithCount()
     val pendingGalleryMoves: Flow<List<MediaItemEntity>> = dao.observePendingGalleryMoves()
+    val pendingDriveUploads: Flow<List<MediaItemEntity>> = dao.observePendingDriveUploads()
     val queuedItems: Flow<List<MediaItemEntity>> = dao.observeQueuedItems()
     val trashedItems: Flow<List<MediaItemEntity>> = dao.observeTrashedItems()
     val skippedCount: Flow<Int> = dao.observeSkippedCount()
@@ -77,6 +79,19 @@ class SwipeFolioRepository(
             return favId
         }
         return dao.getFirstFolder()?.id ?: 1L
+    }
+
+    /** Crea la carpeta "Drive" si no existe (también en instalaciones anteriores). */
+    suspend fun ensureDriveFolder(): Long {
+        dao.getDriveFolder()?.let { return it.id }
+        return dao.insertFolder(
+            FolderEntity(
+                name = DRIVE_FOLDER_NAME,
+                iconKey = "cloud",
+                colorHex = 0xFF4285F4,
+                isDriveSync = true
+            )
+        )
     }
 
     suspend fun selectActiveFolder(folderId: Long) {

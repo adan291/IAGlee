@@ -70,4 +70,12 @@
     <string name="gallery_pending_moves">%1$d guardado(s) pendientes de colocar en la galería</string>
     <string name="gallery_apply">Aplicar</string>
     <string name="gallery_applying">Colocando…</string>
+    <!-- Google Drive -->
+    <string name="drive_pending">%1$d para subir a Drive (AIGlee los colocará por fecha)</string>
+    <string name="drive_uploading">Subiendo a Drive…</string>
+    <string name="drive_uploading_progress">Subiendo a Drive… %1$d de %2$d</string>
+    <string name="drive_failed">%1$d sin subir: se reintentará con conexión</string>
+    <string name="drive_needs_auth">Hay que volver a dar acceso a Google Drive</string>
+    <string name="drive_upload">Subir</string>
+    <string name="drive_retry">Reintentar</string>
 </resources>

@@ -165,6 +165,9 @@ class GalleryRepositoryTest {
             assertEquals(1, items.size)
             assertFalse(items[0].isMediaStore)
             assertNull(items[0].dateTakenMs)
+            // v3: carpeta Drive
+            assertFalse(folder.isDriveSync)
+            assertNull(items[0].driveFileId)
         }
         migrated.close()
         context.deleteDatabase(name)

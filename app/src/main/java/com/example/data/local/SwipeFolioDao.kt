@@ -118,4 +118,30 @@ interface SwipeFolioDao {
 
     @Query("DELETE FROM media_items WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    // ─── Google Drive ───────────────────────────────────────
+
+    @Query("SELECT * FROM folders WHERE isDriveSync = 1 ORDER BY createdAt ASC LIMIT 1")
+    suspend fun getDriveFolder(): FolderEntity?
+
+    @Query(
+        """
+        SELECT m.* FROM media_items m INNER JOIN folders f ON m.folderId = f.id
+        WHERE f.isDriveSync = 1 AND m.status = 'SAVED' AND m.driveFileId IS NULL
+        ORDER BY m.updatedAt ASC
+        """
+    )
+    fun observePendingDriveUploads(): Flow<List<MediaItemEntity>>
+
+    @Query(
+        """
+        SELECT m.* FROM media_items m INNER JOIN folders f ON m.folderId = f.id
+        WHERE f.isDriveSync = 1 AND m.status = 'SAVED' AND m.driveFileId IS NULL
+        ORDER BY m.updatedAt ASC
+        """
+    )
+    suspend fun getPendingDriveUploadsOnce(): List<MediaItemEntity>
+
+    @Query("UPDATE media_items SET driveFileId = :fileId WHERE id = :id")
+    suspend fun markDriveUploaded(id: Long, fileId: String)
 }

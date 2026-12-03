@@ -301,6 +301,7 @@ fun SwipeFolioApp(
                                 null
                             },
                             onApplyGalleryMoves = { viewModel.applyGalleryMoves() },
+                            onUploadToDrive = { viewModel.uploadToDrive() },
                             onOpenTargetFolderPicker = {
                                 showTargetFolderSheet = true
                             },
@@ -357,7 +358,8 @@ fun SwipeFolioApp(
                             FolderDetailScreen(
                                 folder = folder,
                                 items = items,
-                                canDeleteFolder = uiState.folders.size > 1,
+                                // La carpeta Drive se recrearía al reiniciar: no se ofrece borrarla
+                                canDeleteFolder = uiState.folders.size > 1 && !folder.isDriveSync,
                                 loadVideoThumb = { viewModel.loadVideoThumbnail(it) },
                                 onBack = { navController.popBackStack() },
                                 onOpenViewer = { viewerItem = it },

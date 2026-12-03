@@ -34,11 +34,19 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+/** v2 -> v3: carpeta sincronizada con Google Drive. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `folders` ADD COLUMN `isDriveSync` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `media_items` ADD COLUMN `driveFileId` TEXT")
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
 @Database(
     entities = [FolderEntity::class, MediaItemEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(SwipeFolioConverters::class)

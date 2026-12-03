@@ -13,7 +13,8 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.swipefolio.mkrvtx"
+    // Registrado en Google Cloud (cliente OAuth Android) junto con la SHA-1 de la firma
+    applicationId = "com.iaglee.picswipe"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -126,7 +127,12 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
+  // Subida a Google Drive: autorización (drive.file), HTTP y trabajo en segundo plano
+  implementation(libs.okhttp)
+  implementation(libs.play.services.auth)
+  implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.kotlinx.coroutines.play.services)
+  testImplementation(libs.mockwebserver)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

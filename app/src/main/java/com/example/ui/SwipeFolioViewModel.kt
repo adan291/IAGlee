@@ -13,7 +13,15 @@ import com.example.data.local.MediaItemEntity
 import com.example.data.local.SwipeFolioDatabase
 import com.example.data.repository.SwipeFolioRepository
 import android.content.IntentSender
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.example.data.drive.DriveAuth
+import com.example.data.drive.DriveUploadWorker
 import com.example.data.storage.MediaStoreGalleryStore
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import com.example.data.storage.MediaStorageHelper
 import com.example.data.storage.PreferencesManager
 import kotlinx.coroutines.flow.Flow
@@ -38,13 +46,27 @@ data class SwipeFolioUiState(
     val pendingGalleryMoveCount: Int = 0,
     /** Android 11+: se puede trabajar con la galería real (mover/borrar originales). */
     val gallerySupported: Boolean = false,
-    val isApplyingGallery: Boolean = false
+    val isApplyingGallery: Boolean = false,
+    val drive: DriveSyncUi = DriveSyncUi()
+)
+
+data class DriveSyncUi(
+    /** Guardados en la carpeta Drive aún no subidos. */
+    val pending: Int = 0,
+    val uploading: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    /** Último error de subida (null si fue bien). */
+    val error: String? = null,
+    val needsAuth: Boolean = false
 )
 
 /** Petición al sistema que necesita la confirmación del usuario (diálogo de Android). */
 sealed class SystemRequest(val intentSender: IntentSender) {
     class MoveGallery(sender: IntentSender, val items: List<MediaItemEntity>) : SystemRequest(sender)
     class TrashGallery(sender: IntentSender, val items: List<MediaItemEntity>) : SystemRequest(sender)
+    /** Pantalla de Google para conceder acceso a Drive. */
+    class DriveAuth(sender: IntentSender) : SystemRequest(sender)
 }
 
 class SwipeFolioViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,6 +85,28 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
     private val _systemRequest = MutableStateFlow<SystemRequest?>(null)
     val systemRequest: StateFlow<SystemRequest?> = _systemRequest.asStateFlow()
 
+    private val workManager = WorkManager.getInstance(application)
+
+    /** Estado de la subida a Drive: pendientes (base de datos) + trabajo en segundo plano. */
+    private val driveSyncUi: Flow<DriveSyncUi> = combine(
+        repository.pendingDriveUploads,
+        workManager.getWorkInfosForUniqueWorkFlow(DriveUploadWorker.UNIQUE_NAME)
+    ) { pending, infos ->
+        val running = infos.firstOrNull { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+        val last = infos.lastOrNull { it.state.isFinished }
+        val error = last?.takeIf { it.state == WorkInfo.State.FAILED }
+            ?.outputData?.getString(DriveUploadWorker.KEY_ERROR)
+        DriveSyncUi(
+            pending = pending.size,
+            uploading = running != null,
+            done = running?.progress?.getInt(DriveUploadWorker.KEY_DONE, 0) ?: 0,
+            total = running?.progress?.getInt(DriveUploadWorker.KEY_TOTAL, 0) ?: 0,
+            // Con pendientes a cero el error ya no es relevante
+            error = if (pending.isEmpty()) null else error,
+            needsAuth = pending.isNotEmpty() && error == DriveUploadWorker.ERROR_AUTH
+        )
+    }
+
     val uiState: StateFlow<SwipeFolioUiState> = combine(
         repository.foldersWithCount,
         repository.activeFolderId,
@@ -73,7 +117,8 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
         repository.lastSourceLabel,
         _isImporting,
         repository.pendingGalleryMoves,
-        _isApplyingGallery
+        _isApplyingGallery,
+        driveSyncUi
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val folders = values[0] as List<FolderWithCount>
@@ -89,6 +134,7 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
         @Suppress("UNCHECKED_CAST")
         val pendingMoves = values[8] as List<MediaItemEntity>
         val applying = values[9] as Boolean
+        val drive = values[10] as DriveSyncUi
 
         val activeFolder = folders.firstOrNull { it.folder.id == activeId }?.folder
             ?: folders.firstOrNull()?.folder
@@ -104,7 +150,8 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
             isImporting = importing,
             pendingGalleryMoveCount = pendingMoves.size,
             gallerySupported = gallery.isSupported,
-            isApplyingGallery = applying
+            isApplyingGallery = applying,
+            drive = drive
         )
     }.stateIn(
         scope = viewModelScope,
@@ -115,6 +162,52 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
     init {
         viewModelScope.launch {
             repository.ensureStarterFolders()
+            repository.ensureDriveFolder()
+        }
+        // Al terminar la cola, subir a Drive lo guardado en la carpeta Drive
+        viewModelScope.launch {
+            var previous: Int? = null
+            repository.queuedItems.map { it.size }.distinctUntilChanged().collect { size ->
+                if (previous != null && previous!! > 0 && size == 0 &&
+                    repository.pendingDriveUploads.first().isNotEmpty()
+                ) {
+                    uploadToDrive()
+                }
+                previous = size
+            }
+        }
+        // Avisar cuando termina una subida
+        viewModelScope.launch {
+            workManager.getWorkInfosForUniqueWorkFlow(DriveUploadWorker.UNIQUE_NAME)
+                .map { infos -> infos.lastOrNull { it.state == WorkInfo.State.SUCCEEDED } }
+                .distinctUntilChanged { a, b -> a?.id == b?.id }
+                .drop(1) // el estado ya existente al abrir la app no es una novedad
+                .collect { info ->
+                    val uploaded = info?.outputData?.getInt(DriveUploadWorker.KEY_UPLOADED, 0) ?: 0
+                    if (uploaded > 0) {
+                        _snackbarMessage.value = "$uploaded subido(s) a Drive. AIGlee los colocará por fecha."
+                    }
+                }
+        }
+    }
+
+    // ─── Google Drive ────────────────────────────────────────
+
+    /** Pide acceso a Drive si hace falta y lanza la subida en segundo plano. */
+    fun uploadToDrive() {
+        viewModelScope.launch {
+            val auth = runCatching { DriveAuth.authorize(getApplication()) }
+            auth.onFailure {
+                _snackbarMessage.value = "No se pudo conectar con Google: ${it.message}"
+                return@launch
+            }
+            val result = auth.getOrThrow()
+            val pending = result.pendingIntent
+            if (result.hasResolution() && pending != null) {
+                _systemRequest.value = SystemRequest.DriveAuth(pending.intentSender)
+            } else {
+                DriveUploadWorker.enqueue(getApplication())
+            }
         }
     }
 
@@ -186,6 +279,7 @@ class SwipeFolioViewModel(application: Application) : AndroidViewModel(applicati
                         "${result.moved} colocados, ${result.failed} no se pudieron mover"
                     }
                 }
+                is SystemRequest.DriveAuth -> DriveUploadWorker.enqueue(getApplication())
                 is SystemRequest.TrashGallery -> {
                     // El sistema ya los ha enviado a su papelera (recuperables 30 días)
                     repository.finalizeGalleryTrash(request.items)

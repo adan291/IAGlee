@@ -96,7 +96,8 @@ fun SwipeScreen(
     modifier: Modifier = Modifier,
     /** null si el dispositivo no permite trabajar con la galería real (Android < 11). */
     onPickWholeGallery: (() -> Unit)? = null,
-    onApplyGalleryMoves: () -> Unit = {}
+    onApplyGalleryMoves: () -> Unit = {},
+    onUploadToDrive: () -> Unit = {}
 ) {
     var programmaticSwipe by remember { mutableStateOf<ProgrammaticSwipeRequest?>(null) }
     var showAddMenu by remember { mutableStateOf(false) }
@@ -294,10 +295,33 @@ fun SwipeScreen(
 
         if (uiState.pendingGalleryMoveCount > 0) {
             Spacer(modifier = Modifier.height(10.dp))
-            PendingGalleryBanner(
-                count = uiState.pendingGalleryMoveCount,
-                applying = uiState.isApplyingGallery,
-                onApply = onApplyGalleryMoves,
+            ActionBanner(
+                text = stringResource(R.string.gallery_pending_moves, uiState.pendingGalleryMoveCount),
+                actionLabel = stringResource(if (uiState.isApplyingGallery) R.string.gallery_applying else R.string.gallery_apply),
+                actionEnabled = !uiState.isApplyingGallery,
+                onAction = onApplyGalleryMoves,
+                testTag = "pending_gallery_banner",
+                modifier = Modifier.widthIn(max = 600.dp)
+            )
+        }
+
+        val drive = uiState.drive
+        if (drive.pending > 0 || drive.uploading) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val text = when {
+                drive.uploading && drive.total > 0 -> stringResource(R.string.drive_uploading_progress, drive.done, drive.total)
+                drive.uploading -> stringResource(R.string.drive_uploading)
+                drive.needsAuth -> stringResource(R.string.drive_needs_auth)
+                drive.error != null -> stringResource(R.string.drive_failed, drive.pending)
+                else -> stringResource(R.string.drive_pending, drive.pending)
+            }
+            ActionBanner(
+                text = text,
+                actionLabel = stringResource(if (drive.error != null) R.string.drive_retry else R.string.drive_upload),
+                actionEnabled = !drive.uploading,
+                onAction = onUploadToDrive,
+                testTag = "drive_banner",
+                accent = Color(0xFF4285F4),
                 modifier = Modifier.widthIn(max = 600.dp)
             )
         }
@@ -460,36 +484,39 @@ fun SwipeScreen(
 }
 
 @Composable
-private fun PendingGalleryBanner(
-    count: Int,
-    applying: Boolean,
-    onApply: () -> Unit,
-    modifier: Modifier = Modifier
+private fun ActionBanner(
+    text: String,
+    actionLabel: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
         modifier = modifier
             .fillMaxWidth()
-            .testTag("pending_gallery_banner")
+            .testTag(testTag)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
         ) {
             Text(
-                text = stringResource(R.string.gallery_pending_moves, count),
+                text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             TextButton(
-                onClick = onApply,
-                enabled = !applying,
-                modifier = Modifier.testTag("apply_gallery_button")
+                onClick = onAction,
+                enabled = actionEnabled,
+                modifier = Modifier.testTag("${testTag}_action")
             ) {
-                Text(stringResource(if (applying) R.string.gallery_applying else R.string.gallery_apply))
+                Text(actionLabel)
             }
         }
     }

@@ -508,6 +508,9 @@ class MediaStorageHelper(private val context: Context) {
         }.getOrDefault(0L)
     }
 
+    /** Contenido del elemento para subirlo (copia local, carpeta vinculada u original de la galería). */
+    fun openForUpload(item: MediaItemEntity): java.io.InputStream? = openInputStream(item.effectiveUriString)
+
     private fun openInputStream(uriString: String) = if (uriString.startsWith("file://")) {
         val f = File(uriString.removePrefix("file://"))
         if (f.exists()) FileInputStream(f) else null

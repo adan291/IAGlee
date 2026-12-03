@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Folder
@@ -28,7 +29,8 @@ val FolderIconOptions: List<FolderIconOption> = listOf(
     FolderIconOption("pets", "Mascotas", Icons.Rounded.Pets),
     FolderIconOption("work", "Trabajo", Icons.Rounded.Work),
     FolderIconOption("spark", "Especial", Icons.Rounded.AutoAwesome),
-    FolderIconOption("folder", "Carpeta", Icons.Rounded.Folder)
+    FolderIconOption("folder", "Carpeta", Icons.Rounded.Folder),
+    FolderIconOption("cloud", "Drive", Icons.Rounded.CloudUpload)
 )
 
 fun folderIconForKey(key: String): ImageVector {

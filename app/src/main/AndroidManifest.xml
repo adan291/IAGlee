@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Subida a Google Drive -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Leer la galería completa (modo "Toda la galería"). Android 14+ permite acceso parcial. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
