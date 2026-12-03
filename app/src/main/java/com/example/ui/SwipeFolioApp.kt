@@ -2,7 +2,16 @@ package com.example.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
@@ -116,6 +125,28 @@ private fun galleryReadPermissions(): Array<String> = when {
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
 
+private enum class GalleryAccess { FULL, PARTIAL, NONE }
+
+private fun isGranted(context: Context, permission: String) =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun galleryAccessLevel(context: Context): GalleryAccess = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> when {
+        isGranted(context, Manifest.permission.READ_MEDIA_IMAGES) -> GalleryAccess.FULL
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            isGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> GalleryAccess.PARTIAL
+        else -> GalleryAccess.NONE
+    }
+    isGranted(context, Manifest.permission.READ_EXTERNAL_STORAGE) -> GalleryAccess.FULL
+    else -> GalleryAccess.NONE
+}
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
+
 @Composable
 fun SwipeFolioApp(
     viewModel: SwipeFolioViewModel = viewModel()
@@ -152,11 +183,25 @@ fun SwipeFolioApp(
         }
     }
 
-    // Permiso de lectura de la galería completa. En Android 14+ basta el acceso parcial.
+    // Permiso de lectura de la galería. En Android 14+ el usuario puede dar solo acceso parcial
+    // ("Seleccionar fotos"): entonces se explica y se ofrece ir a Ajustes, en vez de reabrir
+    // el selector del sistema en cada intento.
+    var showPartialAccessDialog by remember { mutableStateOf(false) }
     val galleryPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) viewModel.importFromGallery() else viewModel.onGalleryPermissionDenied()
+    ) { _ ->
+        when (galleryAccessLevel(context)) {
+            GalleryAccess.FULL -> viewModel.importFromGallery()
+            GalleryAccess.PARTIAL -> showPartialAccessDialog = true
+            GalleryAccess.NONE -> viewModel.onGalleryPermissionDenied()
+        }
+    }
+    val onPickWholeGalleryAction: () -> Unit = {
+        when (galleryAccessLevel(context)) {
+            GalleryAccess.FULL -> viewModel.importFromGallery()
+            GalleryAccess.PARTIAL -> showPartialAccessDialog = true
+            GalleryAccess.NONE -> galleryPermissionLauncher.launch(galleryReadPermissions())
+        }
     }
 
     // Diálogo del sistema para mover o enviar a la papelera fotos de la galería
@@ -295,11 +340,7 @@ fun SwipeFolioApp(
                             onPickDeviceFolder = {
                                 folderPickerLauncher.launch(null)
                             },
-                            onPickWholeGallery = if (uiState.gallerySupported) {
-                                { galleryPermissionLauncher.launch(galleryReadPermissions()) }
-                            } else {
-                                null
-                            },
+                            onPickWholeGallery = if (uiState.gallerySupported) onPickWholeGalleryAction else null,
                             onApplyGalleryMoves = { viewModel.applyGalleryMoves() },
                             onUploadToDrive = { viewModel.uploadToDrive() },
                             onOpenTargetFolderPicker = {
@@ -391,6 +432,34 @@ fun SwipeFolioApp(
                 }
             }
         }
+    }
+
+    if (showPartialAccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showPartialAccessDialog = false },
+            title = { Text("Acceso a todas las fotos") },
+            text = {
+                Text(
+                    "Ahora solo puedes ver las fotos que elegiste. Para deslizar toda la galería, " +
+                        "en Ajustes ve a Permisos › Fotos y vídeos y elige \"Permitir siempre todas\"."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPartialAccessDialog = false
+                        openAppSettings(context)
+                    },
+                    modifier = Modifier.testTag("partial_access_open_settings")
+                ) { Text("Abrir Ajustes") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPartialAccessDialog = false
+                    viewModel.importFromGallery()
+                }) { Text("Usar solo las elegidas") }
+            }
+        )
     }
 
     if (showCreateFolderDialog) {
