@@ -65,6 +65,12 @@ import com.example.R
 import com.example.data.local.FolderEntity
 import com.example.data.local.MediaItemEntity
 import com.example.data.local.MediaKind
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.DriveSyncUi
 import com.example.ui.components.MediaThumbnail
 import com.example.ui.components.folderIconForKey
 
@@ -87,7 +93,9 @@ fun FolderDetailScreen(
     onEditFolder: () -> Unit,
     onLinkSafFolder: (android.net.Uri?) -> Unit,
     onDeleteFolder: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    driveState: DriveSyncUi = DriveSyncUi(),
+    onUploadToDrive: () -> Unit = {}
 ) {
     var selectedFilter by remember { mutableStateOf(FolderFilter.ALL) }
     var showMenu by remember { mutableStateOf(false) }
@@ -254,6 +262,16 @@ fun FolderDetailScreen(
             }
         }
 
+        if (folder.isDriveSync) {
+            Spacer(modifier = Modifier.height(8.dp))
+            DriveFolderPanel(
+                total = items.size,
+                uploaded = items.count { it.driveFileId != null },
+                drive = driveState,
+                onUpload = onUploadToDrive
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
@@ -336,11 +354,34 @@ fun FolderDetailScreen(
                             .clickable { onOpenViewer(item) }
                             .testTag("folder_item_${item.id}")
                     ) {
-                        MediaThumbnail(
-                            item = item,
-                            loadVideoThumb = loadVideoThumb,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Box {
+                            MediaThumbnail(
+                                item = item,
+                                loadVideoThumb = loadVideoThumb,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (folder.isDriveSync) {
+                                // Marca por foto: nube verde = ya en Drive, reloj = pendiente
+                                val uploaded = item.driveFileId != null
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (uploaded) Color(0xFF1E8E3E) else Color.Black.copy(alpha = 0.55f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp)
+                                        .size(24.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (uploaded) Icons.Rounded.CloudDone else Icons.Rounded.Schedule,
+                                            contentDescription = if (uploaded) "Subida a Drive" else "Pendiente de subir",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -369,5 +410,75 @@ fun FolderDetailScreen(
                 }
             }
         )
+    }
+}
+
+
+/** Estado y acción de subida de la carpeta Drive: siempre se puede volver a subir lo pendiente. */
+@Composable
+private fun DriveFolderPanel(
+    total: Int,
+    uploaded: Int,
+    drive: DriveSyncUi,
+    onUpload: () -> Unit
+) {
+    val pending = total - uploaded
+    val accent = Color(0xFF4285F4)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("drive_folder_panel")
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = when {
+                    drive.uploading && drive.total > 0 -> "Subiendo ${drive.done} de ${drive.total}…"
+                    drive.uploading -> "Preparando subida…"
+                    pending == 0 && total > 0 -> "Todo subido a Drive ($uploaded)"
+                    drive.needsAuth -> "Hay que volver a dar acceso a Google Drive"
+                    drive.error != null -> "$pending sin subir. La subida se detuvo."
+                    else -> "$uploaded subidas · $pending pendientes"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Puedes seguir usando la app: la subida va en segundo plano.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (total > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { (uploaded.toFloat() / total).coerceIn(0f, 1f) },
+                    color = accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (pending > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onUpload,
+                    enabled = !drive.uploading,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drive_folder_upload_button")
+                ) {
+                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        when {
+                            drive.uploading -> "Subiendo…"
+                            drive.error != null || uploaded > 0 -> "Reanudar subida ($pending)"
+                            else -> "Subir a Drive ($pending)"
+                        }
+                    )
+                }
+            }
+        }
     }
 }

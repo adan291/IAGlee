@@ -436,7 +436,9 @@ fun SwipeFolioApp(
                                 onDeleteFolder = {
                                     viewModel.deleteFolder(folder)
                                     navController.popBackStack()
-                                }
+                                },
+                                driveState = uiState.drive,
+                                onUploadToDrive = startDriveUpload
                             )
                         }
                     }

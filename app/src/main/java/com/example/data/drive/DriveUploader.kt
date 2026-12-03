@@ -2,9 +2,19 @@ package com.example.data.drive
 
 import com.example.data.local.MediaItemEntity
 import com.example.data.local.SwipeFolioDao
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 data class DriveUploadResult(
     val uploaded: Int,
@@ -22,7 +32,9 @@ class DriveUploader(
     private val dao: SwipeFolioDao,
     private val drive: DriveApi,
     private val opener: (MediaItemEntity) -> InputStream?,
-    private val cacheDir: File
+    private val cacheDir: File,
+    /** Subidas simultáneas. */
+    private val parallelism: Int = 3
 ) {
 
     suspend fun uploadPending(
@@ -40,27 +52,44 @@ class DriveUploader(
             return DriveUploadResult(0, items.size, lastError = e.message)
         }
 
-        var uploaded = 0
-        var failed = 0
-        var lastError: String? = null
-        items.forEachIndexed { index, item ->
-            try {
-                val fileId = drive.findFileByKey(token, item.driveKey) ?: uploadOne(token, inboxId, item)
-                dao.markDriveUploaded(item.id, fileId)
-                uploaded++
-            } catch (e: DriveException) {
-                if (e.isAuthError) {
-                    return DriveUploadResult(uploaded, items.size - uploaded, authError = true, lastError = e.message)
+        // Varias subidas a la vez (cada una en su propia corrutina), con un tope para no
+        // saturar la red móvil ni la cuota de la API de Drive
+        val uploaded = AtomicInteger(0)
+        val failed = AtomicInteger(0)
+        val processed = AtomicInteger(0)
+        val authError = AtomicBoolean(false)
+        val lastError = AtomicReference<String?>(null)
+        val limit = Semaphore(parallelism)
+        val progressLock = Mutex()
+
+        coroutineScope {
+            items.map { item ->
+                async {
+                    limit.withPermit {
+                        // Con un token inválido el resto fallaría igual: no se intenta
+                        if (authError.get()) return@withPermit
+                        try {
+                            val fileId = drive.findFileByKey(token, item.driveKey) ?: uploadOne(token, inboxId, item)
+                            dao.markDriveUploaded(item.id, fileId)
+                            uploaded.incrementAndGet()
+                        } catch (e: DriveException) {
+                            if (e.isAuthError) authError.set(true) else failed.incrementAndGet()
+                            lastError.set(e.message)
+                        } catch (e: IOException) {
+                            failed.incrementAndGet()
+                            lastError.set(e.message)
+                        }
+                        progressLock.withLock { onProgress(processed.incrementAndGet(), items.size) }
+                    }
                 }
-                failed++
-                lastError = e.message
-            } catch (e: IOException) {
-                failed++
-                lastError = e.message
-            }
-            onProgress(index + 1, items.size)
+            }.awaitAll()
         }
-        return DriveUploadResult(uploaded, failed, lastError = lastError)
+
+        return if (authError.get()) {
+            DriveUploadResult(uploaded.get(), items.size - uploaded.get(), authError = true, lastError = lastError.get())
+        } else {
+            DriveUploadResult(uploaded.get(), failed.get(), lastError = lastError.get())
+        }
     }
 
     private suspend fun uploadOne(token: String, inboxId: String, item: MediaItemEntity): String {

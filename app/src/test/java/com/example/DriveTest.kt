@@ -40,6 +40,9 @@ class FakeDriveApi : DriveApi {
     val uploads = mutableListOf<Triple<String, String, ByteArray>>() // (name, parent, bytes)
     var failNames = setOf<String>()
     var authErrorOnUpload = false
+    var uploadDelayMs = 0L
+    private var inFlight = 0
+    var maxInFlight = 0
     private var counter = 0
 
     override suspend fun findFolderByRole(token: String, role: String) = folders[role]?.first
@@ -55,6 +58,10 @@ class FakeDriveApi : DriveApi {
     ): String {
         if (authErrorOnUpload) throw DriveException(401, "token caducado")
         if (name in failNames) throw IOException("red caída")
+        inFlight++
+        maxInFlight = maxOf(maxInFlight, inFlight)
+        if (uploadDelayMs > 0) kotlinx.coroutines.delay(uploadDelayMs)
+        inFlight--
         val bytes = open()!!.use { it.readBytes() }
         assertEquals(sizeBytes, bytes.size.toLong())
         uploads += Triple(name, parentId, bytes)
@@ -167,6 +174,32 @@ class DriveTest {
         saveToDrive("a.jpg", byteArrayOf(1, 2, 3, 4, 5), declaredSize = 0)
         assertEquals(1, uploader().uploadPending("tok").uploaded)
         assertEquals(5, drive.uploads.single().third.size)
+    }
+
+    @Test
+    fun `sube varias a la vez sin pasar del limite`() = runBlocking {
+        repeat(7) { saveToDrive("f$it.jpg", byteArrayOf(it.toByte())) }
+        drive.uploadDelayMs = 50
+        val progress = mutableListOf<Int>()
+
+        val result = uploader().uploadPending("tok") { done, _ -> progress += done }
+        assertEquals(7, result.uploaded)
+        assertEquals(3, drive.maxInFlight)
+        assertEquals((1..7).toList(), progress) // progreso ordenado y sin saltos
+        assertEquals(0, repository.pendingDriveUploads.first().size)
+    }
+
+    @Test
+    fun `reanudar tras un corte solo sube lo que falta`() = runBlocking {
+        saveToDrive("a.jpg", byteArrayOf(1))
+        saveToDrive("b.jpg", byteArrayOf(2))
+        drive.failNames = setOf("b.jpg")
+        uploader().uploadPending("tok")
+
+        drive.failNames = emptySet()
+        val retry = uploader().uploadPending("tok")
+        assertEquals(1, retry.uploaded)
+        assertEquals(listOf("a.jpg", "b.jpg"), drive.uploads.map { it.first })
     }
 
     @Test
