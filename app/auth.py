@@ -35,7 +35,8 @@ def get_auth_url() -> str:
     auth_url, _ = flow.authorization_url(
         access_type="offline",
         include_granted_scopes="true",
-        prompt="consent",
+        # select_account: deja elegir la cuenta de Gmail; consent: garantiza refresh_token
+        prompt="select_account consent",
         state=state,
     )
     oauth_state.remember(state, "google", flow.code_verifier)
