@@ -29,20 +29,14 @@ class GoogleAuthProvider(AuthProvider):
         return flow
 
     def get_auth_url(self) -> str:
-        """Genera la URL de autorización de Google."""
-        flow = self._create_flow()
-        auth_url, _ = flow.authorization_url(
-            access_type="offline",
-            include_granted_scopes="true",
-            prompt="consent",
-        )
-        return auth_url
+        """Genera la URL de autorización de Google (con state y PKCE)."""
+        from app.auth import get_auth_url
+        return get_auth_url()
 
-    def exchange_code(self, code: str) -> AuthCredentials:
-        """Intercambia el código de autorización por credenciales."""
-        flow = self._create_flow()
-        flow.fetch_token(code=code)
-        creds = flow.credentials
+    def exchange_code(self, code: str, state: str | None = None) -> AuthCredentials:
+        """Valida el state e intercambia el código de autorización por credenciales."""
+        from app.auth import exchange_code
+        creds = exchange_code(code, state)
         return AuthCredentials(
             provider="google",
             access_token=creds.token,

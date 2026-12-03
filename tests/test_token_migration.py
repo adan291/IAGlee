@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
+from app.crypto import decrypt
+
 from app.cache import _get_conn, init_db, migrate_token_store
 
 
@@ -86,11 +88,11 @@ class TestMigrateTokenStore:
                     "SELECT * FROM tokens_v2 WHERE provider_id = 'google'"
                 ).fetchone()
                 assert row is not None
-                assert row["access_token"] == "access_123"
-                assert row["refresh_token"] == "refresh_456"
+                assert decrypt(row["access_token"]) == "access_123"
+                assert decrypt(row["refresh_token"]) == "refresh_456"
                 assert row["token_uri"] == "https://oauth2.googleapis.com/token"
                 assert row["client_id"] == "client_id_789"
-                assert row["client_secret"] == "secret_abc"
+                assert decrypt(row["client_secret"]) == "secret_abc"
                 assert json.loads(row["scopes"]) == ["https://mail.google.com/"]
                 assert row["provider_name"] == "google"
                 assert row["connected"] == 1
@@ -134,7 +136,7 @@ class TestMigrateTokenStore:
                     "SELECT * FROM tokens_v2 WHERE provider_id = 'microsoft'"
                 ).fetchone()
                 assert row is not None
-                assert row["access_token"] == "ms_access_token"
+                assert decrypt(row["access_token"]) == "ms_access_token"
                 assert row["provider_name"] == "microsoft"
             finally:
                 conn.close()
@@ -271,6 +273,6 @@ class TestInitDbCallsMigration:
                     "SELECT * FROM tokens_v2 WHERE provider_id = 'google'"
                 ).fetchone()
                 assert row is not None
-                assert row["access_token"] == "init_test"
+                assert decrypt(row["access_token"]) == "init_test"
             finally:
                 conn.close()

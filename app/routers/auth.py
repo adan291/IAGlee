@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
 
 from app.auth import get_auth_url, exchange_code, save_credentials
+from app.config import FRONTEND_URL
 from app.cache import load_token, save_token
 from app.deps import DEFAULT_USER
 from app.providers import registry
@@ -23,13 +24,13 @@ def login():
 
 
 @router.get("/callback")
-def auth_callback(code: str):
+def auth_callback(code: str, state: str | None = None):
     """Callback de Google OAuth.
 
     Usa ConnectionManager.connect() para preservar conexiones existentes.
     """
     try:
-        creds = exchange_code(code)
+        creds = exchange_code(code, state)
         token_data = {
             "token": creds.token,
             "refresh_token": creds.refresh_token,
@@ -45,21 +46,21 @@ def auth_callback(code: str):
         # Mantener compatibilidad con caché en memoria de app/auth.py
         save_credentials(DEFAULT_USER, creds)
         logger.info("Usuario autenticado correctamente con Google")
-        return RedirectResponse(url="http://localhost:3000?auth=success&provider=google")
+        return RedirectResponse(url=f"{FRONTEND_URL}?auth=success&provider=google")
     except Exception as e:
         logger.error(f"Error en autenticación Google: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/microsoft/callback")
-def microsoft_auth_callback(code: str):
+def microsoft_auth_callback(code: str, state: str | None = None):
     """Callback de Microsoft OAuth.
 
     Usa ConnectionManager.connect() para preservar conexiones existentes.
     """
     try:
         auth_provider = registry.get_auth("microsoft")
-        creds = auth_provider.exchange_code(code)
+        creds = auth_provider.exchange_code(code, state)
         token_data = {
             "token": creds.access_token,
             "refresh_token": creds.refresh_token,
@@ -73,7 +74,7 @@ def microsoft_auth_callback(code: str):
         if not state.connected:
             raise Exception(state.error or "Error desconocido al conectar Microsoft")
         logger.info("Usuario autenticado correctamente con Microsoft")
-        return RedirectResponse(url="http://localhost:3000?auth=success&provider=microsoft")
+        return RedirectResponse(url=f"{FRONTEND_URL}?auth=success&provider=microsoft")
     except Exception as e:
         logger.error(f"Error en autenticación Microsoft: {e}")
         raise HTTPException(status_code=400, detail=str(e))

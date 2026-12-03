@@ -107,12 +107,12 @@ class TestRateLimitedEndpoints:
         las funciones endpoint tienen el atributo de rate limiting de slowapi.
         """
         # Recopilar rutas de la app
-        routes_by_path: dict[str, dict] = {}
-        for route in app.routes:
-            if hasattr(route, "path") and hasattr(route, "methods"):
-                for method in route.methods:
-                    key = (method, route.path)
-                    routes_by_path[key] = route
+        # Se usa el esquema OpenAPI: FastAPI >=0.130 anida los routers incluidos
+        # y app.routes ya no expone sus rutas en plano.
+        routes_by_path: dict[tuple[str, str], dict] = {}
+        for path, operations in app.openapi()["paths"].items():
+            for method, operation in operations.items():
+                routes_by_path[(method.upper(), path)] = operation
 
         for method, path in self.EXPECTED_RATE_LIMITED:
             key = (method, path)

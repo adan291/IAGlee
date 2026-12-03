@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from app.crypto import decrypt, encrypt, is_encrypted
+
 logger = logging.getLogger(__name__)
 
 DB_PATH = Path(__file__).parent.parent / "data" / "cache.db"
@@ -83,8 +85,8 @@ def migrate_token_store() -> None:
                         client_id, client_secret, scopes, provider_name,
                         connected, last_verified, updated_at)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
-                    (provider_id, access_token, refresh_token, token_uri,
-                     client_id, client_secret, scopes, provider_name,
+                    (provider_id, encrypt(access_token) or "", encrypt(refresh_token), token_uri,
+                     client_id, encrypt(client_secret), scopes, provider_name,
                      updated_at, updated_at),
                 )
 
@@ -152,6 +154,35 @@ def init_db() -> None:
     # Ejecutar migración de classifications para soporte multi-proveedor
     migrate_classifications_provider()
 
+    # Cifrar tokens guardados en claro por versiones anteriores
+    encrypt_plaintext_tokens()
+
+
+def encrypt_plaintext_tokens() -> None:
+    """Cifra en sitio los secretos de tokens_v2 que sigan en claro."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT provider_id, access_token, refresh_token, client_secret FROM tokens_v2"
+        ).fetchall()
+        updated = 0
+        for row in rows:
+            values = (row["access_token"], row["refresh_token"], row["client_secret"])
+            if all(not v or is_encrypted(v) for v in values):
+                continue
+            conn.execute(
+                """UPDATE tokens_v2 SET access_token = ?, refresh_token = ?, client_secret = ?
+                   WHERE provider_id = ?""",
+                (encrypt(values[0]) or "", encrypt(values[1]), encrypt(values[2]),
+                 row["provider_id"]),
+            )
+            updated += 1
+        conn.commit()
+        if updated:
+            logger.info("Cifrados %d tokens guardados en claro", updated)
+    finally:
+        conn.close()
+
 
 # ─── Tokens OAuth ────────────────────────────────────────
 
@@ -181,8 +212,8 @@ def save_token(provider_id: str, token_data: dict) -> None:
                 client_id, client_secret, scopes, provider_name,
                 connected, last_verified, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
-            (provider_id, access_token, refresh_token, token_uri,
-             client_id, client_secret, scopes, provider_name,
+            (provider_id, encrypt(access_token) or "", encrypt(refresh_token), token_uri,
+             client_id, encrypt(client_secret), scopes, provider_name,
              time.time(), time.time()),
         )
         conn.commit()
@@ -211,13 +242,14 @@ def load_token(provider_id: str) -> dict | None:
         if row:
             scopes_raw = row["scopes"]
             scopes = json.loads(scopes_raw) if scopes_raw else None
+            access_token = decrypt(row["access_token"])
             return {
-                "token": row["access_token"],
-                "access_token": row["access_token"],
-                "refresh_token": row["refresh_token"],
+                "token": access_token,
+                "access_token": access_token,
+                "refresh_token": decrypt(row["refresh_token"]),
                 "token_uri": row["token_uri"],
                 "client_id": row["client_id"],
-                "client_secret": row["client_secret"],
+                "client_secret": decrypt(row["client_secret"]),
                 "scopes": scopes,
                 "provider": row["provider_name"],
                 "provider_name": row["provider_name"],

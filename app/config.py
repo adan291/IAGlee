@@ -7,6 +7,8 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/auth/callback")
 APP_SECRET_KEY = os.getenv("APP_SECRET_KEY", "dev-secret-key")
+# URL del frontend (redirección tras OAuth y origen permitido por CORS)
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 
 # IA Provider: "gemini" o "ollama"
 AI_PROVIDER = os.getenv("AI_PROVIDER", "gemini")

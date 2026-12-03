@@ -1,11 +1,13 @@
 """API principal del AI Workspace Manager — Entry point con routers modulares."""
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 import app.config  # noqa: F401 — Validar config antes del arranque
 
+from app.config import FRONTEND_URL
 from app.deps import limiter, get_creds as _get_creds, needs_confirmation as _needs_confirmation, DESTRUCTIVE_TASKS  # noqa: F401 — re-export for tests
 from app.cache import init_db, invalidate_email_cache  # noqa: F401
 from app.hooks.hook_engine import hook_engine
@@ -27,15 +29,22 @@ logger = logging.getLogger(__name__)
 
 # ─── App Setup ──────────────────────────────────────────
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await startup()
+    yield
+
+
 app = FastAPI(
     title="AI Workspace Manager",
     description="Gestiona Gmail y Drive con IA - Arquitectura de Agentes",
     version="0.4.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[FRONTEND_URL],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -68,7 +77,6 @@ app.include_router(misc.router)
 
 # ─── Startup ────────────────────────────────────────────
 
-@app.on_event("startup")
 async def startup():
     """Inicializa base de datos, hooks, proveedores y scheduler."""
     init_db()

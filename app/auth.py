@@ -4,6 +4,7 @@ from google_auth_oauthlib.flow import Flow
 from google.oauth2.credentials import Credentials
 from app.config import GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, GOOGLE_SCOPES
 from app.cache import save_token, load_token
+from app import oauth_state
 
 logger = logging.getLogger(__name__)
 
@@ -28,19 +29,24 @@ def create_auth_flow() -> Flow:
 
 
 def get_auth_url() -> str:
-    """Genera la URL para que el usuario autorice la app."""
+    """Genera la URL para que el usuario autorice la app (con state y PKCE)."""
     flow = create_auth_flow()
+    state = oauth_state.new_state()
     auth_url, _ = flow.authorization_url(
         access_type="offline",
         include_granted_scopes="true",
         prompt="consent",
+        state=state,
     )
+    oauth_state.remember(state, "google", flow.code_verifier)
     return auth_url
 
 
-def exchange_code(code: str) -> Credentials:
-    """Intercambia el código de autorización por credenciales."""
+def exchange_code(code: str, state: str | None = None) -> Credentials:
+    """Valida el state e intercambia el código de autorización por credenciales."""
+    code_verifier = oauth_state.consume(state, "google")
     flow = create_auth_flow()
+    flow.code_verifier = code_verifier
     flow.fetch_token(code=code)
     return flow.credentials
 

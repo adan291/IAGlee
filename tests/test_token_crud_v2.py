@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
+from app.crypto import decrypt
+
 from app.cache import (
     _get_conn,
     delete_token,
@@ -48,11 +50,11 @@ class TestSaveToken:
                     "SELECT * FROM tokens_v2 WHERE provider_id = ?", ("google",)
                 ).fetchone()
                 assert row is not None
-                assert row["access_token"] == "access_123"
-                assert row["refresh_token"] == "refresh_456"
+                assert decrypt(row["access_token"]) == "access_123"
+                assert decrypt(row["refresh_token"]) == "refresh_456"
                 assert row["token_uri"] == "https://oauth2.googleapis.com/token"
                 assert row["client_id"] == "client_id_789"
-                assert row["client_secret"] == "secret_abc"
+                assert decrypt(row["client_secret"]) == "secret_abc"
                 assert row["provider_name"] == "google"
                 assert row["connected"] == 1
             finally:
@@ -70,7 +72,7 @@ class TestSaveToken:
                     "SELECT * FROM tokens_v2 WHERE provider_id = ?", ("google",)
                 ).fetchall()
                 assert len(rows) == 1
-                assert rows[0]["access_token"] == "new_token"
+                assert decrypt(rows[0]["access_token"]) == "new_token"
             finally:
                 conn.close()
 

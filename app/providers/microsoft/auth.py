@@ -8,6 +8,7 @@ Configurar en .env:
 """
 import logging
 import os
+from app import oauth_state
 from app.providers.base import AuthProvider, AuthCredentials
 
 logger = logging.getLogger(__name__)
@@ -40,13 +41,17 @@ class MicrosoftAuthProvider(AuthProvider):
             authority=MICROSOFT_AUTHORITY,
             client_credential=MICROSOFT_CLIENT_SECRET,
         )
+        state = oauth_state.new_state()
+        oauth_state.remember(state, "microsoft")
         return app.get_authorization_request_url(
             scopes=MICROSOFT_SCOPES,
             redirect_uri=MICROSOFT_REDIRECT_URI,
+            state=state,
         )
 
-    def exchange_code(self, code: str) -> AuthCredentials:
-        """Intercambia el código de autorización por tokens de Microsoft."""
+    def exchange_code(self, code: str, state: str | None = None) -> AuthCredentials:
+        """Valida el state e intercambia el código de autorización por tokens de Microsoft."""
+        oauth_state.consume(state, "microsoft")
         import msal
         app = msal.ConfidentialClientApplication(
             MICROSOFT_CLIENT_ID,
