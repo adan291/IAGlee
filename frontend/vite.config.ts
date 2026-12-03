@@ -1,7 +1,11 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
+
+// API_KEY se lee del .env del backend (carpeta padre)
+const apiKey = loadEnv('', resolve(__dirname, '..'), '').API_KEY || process.env.API_KEY || ''
+const BACKEND_URL = 'http://localhost:8000'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -34,20 +38,15 @@ export default defineConfig({
   },
   server: {
     port: 3000,
-    proxy: {
-      '/auth': 'http://localhost:8000',
-      '/gmail': 'http://localhost:8000',
-      '/drive': 'http://localhost:8000',
-      '/command': 'http://localhost:8000',
-      '/agents': 'http://localhost:8000',
-      '/skills': 'http://localhost:8000',
-      '/hooks': 'http://localhost:8000',
-      '/steering': 'http://localhost:8000',
-      '/mcp': 'http://localhost:8000',
-      '/ai': 'http://localhost:8000',
-      '/quick-actions': 'http://localhost:8000',
-      '/providers': 'http://localhost:8000',
-      '/connections': 'http://localhost:8000',
-    },
+    proxy: Object.fromEntries(
+      [
+        '/auth', '/gmail', '/drive', '/command', '/agents', '/skills', '/hooks',
+        '/steering', '/mcp', '/ai', '/quick-actions', '/providers', '/connections',
+      ].map((path) => [
+        path,
+        // La API key se añade aquí (lado servidor) y nunca llega al navegador
+        { target: BACKEND_URL, headers: apiKey ? { 'X-API-Key': apiKey } : {} },
+      ]),
+    ),
   },
 })

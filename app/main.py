@@ -7,7 +7,9 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 import app.config  # noqa: F401 — Validar config antes del arranque
 
-from app.config import FRONTEND_URL
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from app.config import ALLOWED_HOSTS, API_KEY, FRONTEND_URL
+from app.security import LocalApiProtectionMiddleware
 from app.deps import limiter, get_creds as _get_creds, needs_confirmation as _needs_confirmation, DESTRUCTIVE_TASKS  # noqa: F401 — re-export for tests
 from app.cache import init_db, invalidate_email_cache  # noqa: F401
 from app.hooks.hook_engine import hook_engine
@@ -42,6 +44,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Orden: el último añadido es el más externo (Host -> CORS -> API key -> app)
+app.add_middleware(LocalApiProtectionMiddleware, api_key=API_KEY, allowed_origins=[FRONTEND_URL])
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL],
@@ -49,6 +54,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Evita DNS rebinding: solo se aceptan peticiones dirigidas a hosts locales
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 # Rate limiter
 app.state.limiter = limiter

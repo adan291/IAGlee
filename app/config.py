@@ -9,6 +9,12 @@ GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/au
 APP_SECRET_KEY = os.getenv("APP_SECRET_KEY", "dev-secret-key")
 # URL del frontend (redirección tras OAuth y origen permitido por CORS)
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# Clave que exige la API local (cabecera X-API-Key). Vacía = sin autenticación.
+API_KEY = os.getenv("API_KEY", "")
+# Hosts aceptados (protección DNS rebinding). "testserver" es el host de TestClient.
+ALLOWED_HOSTS = [
+    h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()
+]
 
 # IA Provider: "gemini" o "ollama"
 AI_PROVIDER = os.getenv("AI_PROVIDER", "gemini")
