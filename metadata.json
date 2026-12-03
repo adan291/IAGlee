@@ -1,0 +1,6 @@
+{
+  "name": "SwipeFolio",
+  "description": "Organiza tus fotos, videos y carpetas con gestos tipo Tinder: desliza para guardar en carpetas o enviar a la papelera.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

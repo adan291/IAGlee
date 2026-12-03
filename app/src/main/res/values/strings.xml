@@ -1,0 +1,67 @@
+<resources>
+    <string name="app_name">SwipeFolio</string>
+
+    <!-- Navigation -->
+    <string name="nav_swipe">Explorar</string>
+    <string name="nav_folders">Carpetas</string>
+    <string name="nav_trash">Papelera</string>
+
+    <!-- Swipe Deck -->
+    <string name="deck_title">SwipeFolio</string>
+    <string name="deck_saving_in">Guardando en</string>
+    <string name="deck_pick_media">Elegir de Galería</string>
+    <string name="deck_pick_folder">Abrir Carpeta</string>
+    <string name="deck_add_more">Añadir</string>
+    <string name="deck_empty_title">Tu mesa está lista</string>
+    <string name="deck_empty_subtitle">Elige fotos y videos de tu galería o abre una carpeta del dispositivo para empezar a deslizar y organizar.</string>
+    <string name="deck_done_title">¡Todo organizado!</string>
+    <string name="deck_done_subtitle">Revisaste todos los elementos de esta cola. Añade más fotos, videos o abre otra carpeta.</string>
+    <string name="stamp_like">GUARDAR</string>
+    <string name="stamp_nope">PAPELERA</string>
+    <string name="stamp_skip">OMITIR</string>
+
+    <!-- Actions -->
+    <string name="action_undo">Deshacer</string>
+    <string name="action_trash">Papelera</string>
+    <string name="action_skip">Omitir</string>
+    <string name="action_like">Guardar</string>
+    <string name="action_choose_folder">Otra carpeta</string>
+    <string name="action_create_folder">Nueva carpeta</string>
+    <string name="action_export_gallery">Exportar a Galería</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_delete_forever">Eliminar</string>
+    <string name="action_restore">Restaurar</string>
+    <string name="action_empty_trash">Vaciar papelera</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_create">Crear</string>
+    <string name="action_save">Guardar</string>
+
+    <!-- Folders -->
+    <string name="folders_title">Mis Carpetas</string>
+    <string name="folders_subtitle">Crea carpetas o vincula una carpeta del dispositivo</string>
+    <string name="folder_default_favorites">Favoritos</string>
+    <string name="folder_default_memories">Recuerdos</string>
+    <string name="folder_active_badge">Activa</string>
+    <string name="folder_linked_saf">Vinculada al dispositivo</string>
+    <string name="folder_empty_title">Carpeta vacía</string>
+    <string name="folder_empty_subtitle">Desliza a la derecha sobre tus fotos o videos mientras esta carpeta esté activa para guardarlos aquí.</string>
+    <string name="folder_create_title">Nueva carpeta</string>
+    <string name="folder_name_label">Nombre de la carpeta</string>
+    <string name="folder_name_hint">Ej. Viaje a Madrid, Memes, Trabajo…</string>
+    <string name="folder_link_device">Vincular a carpeta real (opcional)</string>
+    <string name="folder_unlink_device">Quitar vínculo de carpeta</string>
+
+    <!-- Trash -->
+    <string name="trash_title">Papelera</string>
+    <string name="trash_empty_title">Papelera vacía</string>
+    <string name="trash_empty_subtitle">Las fotos, videos y archivos que deslices a la izquierda aparecerán aquí antes de borrarse.</string>
+    <string name="trash_confirm_title">¿Vaciar papelera?</string>
+    <string name="trash_confirm_message">Se eliminarán permanentemente los archivos locales y de carpetas del dispositivo seleccionadas. Esta acción no se puede deshacer.</string>
+
+    <!-- Media Viewer -->
+    <string name="viewer_close">Cerrar</string>
+    <string name="viewer_play">Reproducir</string>
+    <string name="viewer_pause">Pausar</string>
+    <string name="viewer_mute">Silenciar</string>
+    <string name="viewer_unmute">Activar sonido</string>
+</resources>

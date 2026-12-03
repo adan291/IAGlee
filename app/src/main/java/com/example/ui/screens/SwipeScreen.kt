@@ -1,0 +1,601 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.MediaItemEntity
+import com.example.ui.SwipeFolioUiState
+import com.example.ui.components.ProgrammaticSwipeRequest
+import com.example.ui.components.SwipeDeckStack
+import com.example.ui.components.SwipeDirection
+import com.example.ui.components.folderIconForKey
+import com.example.ui.theme.CrimsonDanger
+import com.example.ui.theme.ElectricMint
+import com.example.ui.theme.WarmAmber
+
+@Composable
+fun SwipeScreen(
+    uiState: SwipeFolioUiState,
+    loadVideoThumb: suspend (String) -> Bitmap?,
+    onPickGalleryMedia: () -> Unit,
+    onPickDeviceFolder: () -> Unit,
+    onOpenTargetFolderPicker: () -> Unit,
+    onOpenSendToOtherFolder: (MediaItemEntity) -> Unit,
+    onSwiped: (MediaItemEntity, SwipeDirection) -> Unit,
+    onUndo: () -> Unit,
+    onRequeueSkipped: () -> Unit,
+    onClearQueue: () -> Unit,
+    onOpenViewer: (MediaItemEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var programmaticSwipe by remember { mutableStateOf<ProgrammaticSwipeRequest?>(null) }
+    var showAddMenu by remember { mutableStateOf(false) }
+    var showClearQueueConfirm by remember { mutableStateOf(false) }
+
+    val activeFolder = uiState.activeFolder
+    val activeAccent = activeFolder?.let { Color(it.colorHex) } ?: MaterialTheme.colorScheme.primary
+    val topItem = uiState.queuedItems.firstOrNull()
+    val swipeControlsEnabled = programmaticSwipe == null
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Top Header: Brand + Add Menu
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.deck_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                val statusSubtitle = if (uiState.queuedItems.isNotEmpty()) {
+                    "${uiState.queuedItems.size} en cola · ${uiState.lastSourceLabel}"
+                } else {
+                    "Organiza con un gesto"
+                }
+                Text(
+                    text = statusSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Box {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable { showAddMenu = true }
+                        .testTag("swipe_add_media_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.deck_add_more),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = showAddMenu,
+                    onDismissRequest = { showAddMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.deck_pick_media)) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
+                        },
+                        onClick = {
+                            showAddMenu = false
+                            onPickGalleryMedia()
+                        },
+                        modifier = Modifier.testTag("menu_pick_gallery")
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.deck_pick_folder)) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                        },
+                        onClick = {
+                            showAddMenu = false
+                            onPickDeviceFolder()
+                        },
+                        modifier = Modifier.testTag("menu_pick_folder")
+                    )
+                    if (uiState.queuedItems.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Vaciar cola actual",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.ClearAll,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                showAddMenu = false
+                                showClearQueueConfirm = true
+                            },
+                            modifier = Modifier.testTag("menu_clear_queue")
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Destination Folder Selector Pill
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = activeAccent.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onOpenTargetFolderPicker)
+                .testTag("target_folder_pill")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = activeFolder?.let { folderIconForKey(it.iconKey) }
+                        ?: Icons.Rounded.CreateNewFolder,
+                    contentDescription = null,
+                    tint = activeAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${stringResource(R.string.deck_saving_in)}: ",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = activeFolder?.name ?: "Seleccionar carpeta",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = "Cambiar carpeta",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Main Deck or Empty State
+        if (uiState.isImporting) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Cargando fotos y videos…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (uiState.queuedItems.isNotEmpty() && topItem != null) {
+            SwipeDeckStack(
+                items = uiState.queuedItems,
+                activeFolderName = activeFolder?.name ?: "Carpeta",
+                programmaticSwipe = programmaticSwipe,
+                loadVideoThumb = loadVideoThumb,
+                onSwiped = { item, dir ->
+                    if (programmaticSwipe?.itemId == item.id) {
+                        programmaticSwipe = null
+                    }
+                    onSwiped(item, dir)
+                },
+                onCardTapped = onOpenViewer,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = 500.dp)
+                    .padding(bottom = 12.dp)
+            )
+
+            // Tactile Action Dock
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(bottom = 12.dp)
+            ) {
+                DeckActionCircle(
+                    icon = Icons.AutoMirrored.Rounded.Undo,
+                    contentDescription = stringResource(R.string.action_undo),
+                    tint = if (uiState.canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    size = 48.dp,
+                    enabled = uiState.canUndo && swipeControlsEnabled,
+                    testTag = "deck_undo_button",
+                    onClick = onUndo
+                )
+
+                DeckActionCircle(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.action_trash),
+                    tint = CrimsonDanger,
+                    containerColor = CrimsonDanger.copy(alpha = 0.14f),
+                    borderColor = CrimsonDanger.copy(alpha = 0.4f),
+                    size = 62.dp,
+                    iconSize = 30.dp,
+                    enabled = swipeControlsEnabled,
+                    testTag = "deck_trash_button",
+                    onClick = {
+                        programmaticSwipe = ProgrammaticSwipeRequest(topItem.id, SwipeDirection.LEFT)
+                    }
+                )
+
+                DeckActionCircle(
+                    icon = Icons.Rounded.SkipNext,
+                    contentDescription = stringResource(R.string.action_skip),
+                    tint = WarmAmber,
+                    containerColor = WarmAmber.copy(alpha = 0.14f),
+                    size = 48.dp,
+                    enabled = swipeControlsEnabled,
+                    testTag = "deck_skip_button",
+                    onClick = {
+                        programmaticSwipe = ProgrammaticSwipeRequest(topItem.id, SwipeDirection.UP)
+                    }
+                )
+
+                DeckActionCircle(
+                    icon = Icons.Rounded.Favorite,
+                    contentDescription = stringResource(R.string.action_like),
+                    tint = ElectricMint,
+                    containerColor = ElectricMint.copy(alpha = 0.16f),
+                    borderColor = ElectricMint.copy(alpha = 0.45f),
+                    size = 62.dp,
+                    iconSize = 30.dp,
+                    enabled = swipeControlsEnabled,
+                    testTag = "deck_like_button",
+                    onClick = {
+                        programmaticSwipe = ProgrammaticSwipeRequest(topItem.id, SwipeDirection.RIGHT)
+                    }
+                )
+
+                DeckActionCircle(
+                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                    contentDescription = stringResource(R.string.action_choose_folder),
+                    tint = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    size = 48.dp,
+                    enabled = swipeControlsEnabled,
+                    testTag = "deck_other_folder_button",
+                    onClick = { onOpenSendToOtherFolder(topItem) }
+                )
+            }
+        } else {
+            // Empty / Done State
+            EmptyDeckState(
+                hasSkipped = uiState.skippedCount > 0,
+                skippedCount = uiState.skippedCount,
+                hasHistory = uiState.folders.any { it.itemCount > 0 } || uiState.trashedItems.isNotEmpty(),
+                onPickGalleryMedia = onPickGalleryMedia,
+                onPickDeviceFolder = onPickDeviceFolder,
+                onRequeueSkipped = onRequeueSkipped,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+            )
+        }
+    }
+
+    if (showClearQueueConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearQueueConfirm = false },
+            title = { Text("¿Vaciar cola actual?") },
+            text = { Text("Se quitarán de la cola los elementos pendientes sin borrar tus archivos originales.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearQueueConfirm = false
+                        onClearQueue()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Vaciar cola")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearQueueConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DeckActionCircle(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    containerColor: Color,
+    size: Dp,
+    enabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    iconSize: Dp = 24.dp,
+    borderColor: Color? = null
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = borderColor?.let { BorderStroke(1.5.dp, it) },
+        shadowElevation = if (enabled && size > 50.dp) 6.dp else 0.dp,
+        modifier = Modifier.size(size)
+    ) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(testTag)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyDeckState(
+    hasSkipped: Boolean,
+    skippedCount: Int,
+    hasHistory: Boolean,
+    onPickGalleryMedia: () -> Unit,
+    onPickDeviceFolder: () -> Unit,
+    onRequeueSkipped: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(20.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_empty_deck),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))
+                                )
+                            )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Text(
+                    text = stringResource(
+                        if (hasHistory) R.string.deck_done_title else R.string.deck_empty_title
+                    ),
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(
+                        if (hasHistory) R.string.deck_done_subtitle else R.string.deck_empty_subtitle
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Button(
+                    onClick = onPickGalleryMedia,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp, horizontal = 20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("empty_pick_gallery_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.deck_pick_media),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = onPickDeviceFolder,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp, horizontal = 20.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("empty_pick_folder_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.deck_pick_folder),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                if (hasSkipped) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = onRequeueSkipped,
+                        modifier = Modifier.testTag("requeue_skipped_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Revisar $skippedCount omitido(s)")
+                    }
+                }
+            }
+        }
+    }
+}
