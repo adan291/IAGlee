@@ -76,12 +76,14 @@ def get_credentials(user_id: str) -> Credentials | None:
     # Si no está en memoria, buscar en SQLite
     token_data = load_token(user_id)
     if token_data:
+        # `or` y no .get(k, default): la BD puede tener la columna a NULL y entonces
+        # .get devuelve None, lo que impide refrescar el token caducado.
         creds = Credentials(
             token=token_data["token"],
             refresh_token=token_data.get("refresh_token"),
-            token_uri=token_data.get("token_uri", "https://oauth2.googleapis.com/token"),
-            client_id=token_data.get("client_id", GOOGLE_CLIENT_ID),
-            client_secret=token_data.get("client_secret", GOOGLE_CLIENT_SECRET),
+            token_uri=token_data.get("token_uri") or "https://oauth2.googleapis.com/token",
+            client_id=token_data.get("client_id") or GOOGLE_CLIENT_ID,
+            client_secret=token_data.get("client_secret") or GOOGLE_CLIENT_SECRET,
             scopes=token_data.get("scopes"),
         )
         _token_cache[user_id] = creds

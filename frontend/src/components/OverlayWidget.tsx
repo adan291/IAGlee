@@ -61,8 +61,9 @@ export default function OverlayWidget({ onClose, onExpandAction }: OverlayWidget
       id: 'organize-drive', icon: '📂', label: 'Organizar Drive',
       description: 'Mover archivos sueltos a carpetas',
       action: async () => {
-        const result = await api.autoOrganizeDrive()
-        return `✅ ${result.processed} archivos organizados`
+        // Modo rápido: un clic, sin vista previa (la vista previa está en el panel de Drive)
+        const result = await api.executeDriveOrganize('root', false, [])
+        return `✅ ${result.moved} archivos organizados${result.failed ? `, ${result.failed} con error` : ''}`
       },
     },
     {

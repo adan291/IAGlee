@@ -18,8 +18,11 @@ EMAIL_CACHE_TTL = 300
 def _get_conn() -> sqlite3.Connection:
     """Obtiene conexión a la base de datos, creando el directorio si no existe."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH))
+    # timeout: espera hasta 5 s si otro hilo está escribiendo en vez de fallar
+    conn = sqlite3.connect(str(DB_PATH), timeout=5.0)
     conn.row_factory = sqlite3.Row
+    # WAL: lecturas y escrituras concurrentes sin bloquearse (persistente en el archivo)
+    conn.execute("PRAGMA journal_mode=WAL")
     return conn
 
 

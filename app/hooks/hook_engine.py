@@ -1,6 +1,6 @@
 """Motor de hooks para eventos automáticos."""
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Callable, Any
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ class HookEngine:
                     "event": event,
                     "status": "ok",
                     "result": result,
-                    "timestamp": datetime.utcnow().isoformat(),
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
                 }
             except Exception as e:
                 entry = {
@@ -44,7 +44,7 @@ class HookEngine:
                     "event": event,
                     "status": "error",
                     "error": str(e),
-                    "timestamp": datetime.utcnow().isoformat(),
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
                 }
                 logger.error(f"Hook {hook['name']} falló: {e}")
             self._log.append(entry)

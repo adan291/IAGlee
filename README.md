@@ -55,17 +55,33 @@ cp .env.example .env
 # Edita con tus credenciales
 ```
 
+Además de las credenciales OAuth, genera estas dos claves y ponlas en `.env`:
+
+```bash
+# Cifra los tokens guardados en data/cache.db (si la pierdes, hay que reconectar las cuentas)
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Clave de la API local; el proxy de Vite la envía sola
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
 ### 4. Backend
 ```bash
-pip install -r requirements.txt
+python -m venv .venv
+.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
+pytest                          # tests
 ```
 
 ### 5. Frontend
+Usa siempre la app desde http://localhost:3000: el proxy de Vite añade la API key.
+Las llamadas directas a :8000 (incluido /docs) devuelven 401.
+
 ```bash
 cd frontend
-npm install
-npm run dev
+pnpm install
+pnpm dev
+pnpm test
 ```
 
 ### 6. Usar

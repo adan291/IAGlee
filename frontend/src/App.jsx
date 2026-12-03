@@ -7,6 +7,7 @@ import { useStatsStore } from './stores/useStatsStore'
 import ErrorBoundary from './components/ErrorBoundary'
 import Toast from './components/Toast'
 import LoadingSpinner from './components/ui/LoadingSpinner'
+import { useLocalStorage } from './hooks/useLocalStorage'
 
 // Lazy loading de paneles pesados
 const GmailPanel = lazy(() => import('./components/GmailPanel'))
@@ -91,6 +92,7 @@ export default function App() {
           >
             {overlayMode ? '🖥️ Completo' : '⚡ Modo Rápido'}
           </button>
+          <ThemeToggle />
           <AIStatusBadge
             status={aiStatus}
             onReset={async () => {
@@ -151,35 +153,43 @@ export default function App() {
             <StatCard icon="🤖" label="Agentes activos" value={3} variant="ai" />
           </div>
 
-          {/* Tabs */}
-          <div className="tabs">
-            {[
-              { id: 'gmail', label: '📧 Gmail' },
-              { id: 'outlook', label: '📨 Outlook' },
-              { id: 'drive', label: '📁 Drive' },
-              { id: 'agents', label: '🤖 Agentes' },
-              { id: 'connections', label: '🔗 Conexiones' },
-            ].map((t) => (
+          {/* Tabs (patrón ARIA tablist: flechas para moverse entre pestañas) */}
+          <div className="tabs" role="tablist" aria-label="Secciones">
+            {TABS.map((t, i) => (
               <button
                 key={t.id}
+                id={`tab-${t.id}`}
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-controls="tab-panel"
+                tabIndex={tab === t.id ? 0 : -1}
                 className={`tab ${tab === t.id ? 'active' : ''}`}
                 onClick={() => setTab(t.id)}
+                onKeyDown={(e) => {
+                  const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+                  if (!delta) return
+                  const next = TABS[(i + delta + TABS.length) % TABS.length]
+                  setTab(next.id)
+                  document.getElementById(`tab-${next.id}`)?.focus()
+                }}
               >
-                {t.label}
+                <span aria-hidden="true">{t.icon}</span> {t.label}
               </button>
             ))}
           </div>
 
           {/* Tab Content with Error Boundaries */}
-          <ErrorBoundary>
-            <Suspense fallback={<LoadingSpinner message="Cargando panel..." />}>
-              {tab === 'gmail' && <GmailPanel provider="google" />}
-              {tab === 'outlook' && <GmailPanel provider="microsoft" />}
-              {tab === 'drive' && <DrivePanel />}
-              {tab === 'agents' && <AgentsPanel />}
-              {tab === 'connections' && <ConnectionsPanel />}
-            </Suspense>
-          </ErrorBoundary>
+          <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            <ErrorBoundary>
+              <Suspense fallback={<LoadingSpinner message="Cargando panel..." />}>
+                {tab === 'gmail' && <GmailPanel provider="google" />}
+                {tab === 'outlook' && <GmailPanel provider="microsoft" />}
+                {tab === 'drive' && <DrivePanel />}
+                {tab === 'agents' && <AgentsPanel />}
+                {tab === 'connections' && <ConnectionsPanel />}
+              </Suspense>
+            </ErrorBoundary>
+          </div>
         </>
       )}
 
@@ -189,6 +199,44 @@ export default function App() {
 }
 
 // ─── Sub-componentes internos ────────────────────────────
+
+const TABS = [
+  { id: 'gmail', icon: '📧', label: 'Gmail' },
+  { id: 'outlook', icon: '📨', label: 'Outlook' },
+  { id: 'drive', icon: '📁', label: 'Drive' },
+  { id: 'agents', icon: '🤖', label: 'Agentes' },
+  { id: 'connections', icon: '🔗', label: 'Conexiones' },
+]
+
+const THEMES = [
+  { id: 'system', icon: '🖥️', label: 'Tema del sistema' },
+  { id: 'light', icon: '☀️', label: 'Tema claro' },
+  { id: 'dark', icon: '🌙', label: 'Tema oscuro' },
+]
+
+function ThemeToggle() {
+  const [theme, setTheme] = useLocalStorage('theme', 'system')
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (theme === 'system') delete root.dataset.theme
+    else root.dataset.theme = theme
+  }, [theme])
+
+  const current = THEMES.find((t) => t.id === theme) || THEMES[0]
+  const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length]
+
+  return (
+    <button
+      className="btn ghost sm"
+      onClick={() => setTheme(next.id)}
+      title={`${current.label}. Cambiar a: ${next.label.toLowerCase()}`}
+      aria-label={`${current.label}. Pulsa para cambiar a ${next.label.toLowerCase()}`}
+    >
+      <span aria-hidden="true">{current.icon}</span>
+    </button>
+  )
+}
 
 function StatCard({ icon, label, value, variant }) {
   return (

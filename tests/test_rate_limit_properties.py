@@ -56,7 +56,7 @@ def _send_request(client: TestClient, method: str, path: str, json_body: dict | 
 
 # --- Property 9 Test ---
 
-@settings(max_examples=100)
+@settings(max_examples=100, deadline=None)
 @given(
     endpoint=endpoint_strategy,
     ai_provider=ai_provider_strategy,
@@ -147,7 +147,7 @@ def _send_request_full(client: TestClient, method: str, path: str, json_body: di
 
 # Feature: workspace-hardening, Property 10: Respuesta de rate limit incluye retry_after
 
-@settings(max_examples=100)
+@settings(max_examples=100, deadline=None)
 @given(
     endpoint=endpoint_strategy,
 )

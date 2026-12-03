@@ -89,12 +89,18 @@ def create_folder(credentials: Credentials, name: str, parent_id: str = None) ->
         _handle_google_error(e, "Drive", "create_folder", name)
 
 
-def move_file(credentials: Credentials, file_id: str, new_parent_id: str):
-    """Mueve un archivo a otra carpeta."""
+def move_file(credentials: Credentials, file_id: str, new_parent_id: str,
+              current_parents: list[str] | None = None):
+    """Mueve un archivo a otra carpeta.
+
+    Si se pasan current_parents (p. ej. del listado), se ahorra una llamada a la API.
+    """
     try:
         service = get_drive_service(credentials)
-        file = service.files().get(fileId=file_id, fields="parents").execute()
-        previous_parents = ",".join(file.get("parents", []))
+        if current_parents is None:
+            file = service.files().get(fileId=file_id, fields="parents").execute()
+            current_parents = file.get("parents", [])
+        previous_parents = ",".join(current_parents)
         service.files().update(
             fileId=file_id,
             addParents=new_parent_id,
@@ -200,7 +206,10 @@ def list_all_in_folder(credentials: Credentials, folder_id: str = "root") -> lis
                 q=q,
                 pageSize=1000,
                 pageToken=page_token,
-                fields="nextPageToken, files(id, name, mimeType, parents, createdTime, modifiedTime, size)",
+                fields=(
+                    "nextPageToken, files(id, name, mimeType, parents, createdTime, "
+                    "modifiedTime, size, imageMediaMetadata(time))"
+                ),
             ).execute()
             all_files.extend(results.get("files", []))
             page_token = results.get("nextPageToken")
@@ -235,8 +244,9 @@ def get_or_create_folder(credentials: Credentials, path: str) -> str:
         parent_id = "root"
 
         for part in parts:
+            safe_part = part.replace("\\", "\\\\").replace("'", "\\'")
             query = (
-                f"name = '{part}' and mimeType = 'application/vnd.google-apps.folder' "
+                f"name = '{safe_part}' and mimeType = 'application/vnd.google-apps.folder' "
                 f"and '{parent_id}' in parents and trashed = false"
             )
             results = service.files().list(q=query, fields="files(id)").execute()

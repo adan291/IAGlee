@@ -16,6 +16,8 @@ import type {
   QuickActionResult,
   AgentResult,
   HookLogEntry,
+  OrganizePlan,
+  OrganizeResult,
 } from './types'
 import type { ProviderFilterValue } from './stores/useProviderFilterStore'
 import { buildProviderParam } from './lib/providerParam'
@@ -183,7 +185,22 @@ export const api = {
       body: JSON.stringify({ file_id: fileId, new_parent_id: newParentId }),
     }),
   getDuplicates: () => request<Record<string, DriveFile[]>>('/drive/duplicates'),
-  autoOrganizeDrive: () => request<AgentResult>('/drive/auto-organize', { method: 'POST' }),
+  /** Calcula el plan de organización de una carpeta sin mover nada. */
+  planDriveOrganize: (folderId = 'root', onlyMedia = false) =>
+    request<OrganizePlan>('/drive/auto-organize', {
+      method: 'POST',
+      body: JSON.stringify({ folder_id: folderId, only_media: onlyMedia, dry_run: true }),
+    }),
+  /** Ejecuta la organización. El servidor recalcula el plan y omite excludeIds. */
+  executeDriveOrganize: (folderId: string, onlyMedia: boolean, excludeIds: string[]) =>
+    request<OrganizeResult>(
+      '/drive/auto-organize',
+      {
+        method: 'POST',
+        body: JSON.stringify({ folder_id: folderId, only_media: onlyMedia, dry_run: false, exclude_ids: excludeIds }),
+      },
+      0, // no reintentar: repetir una ejecución movería archivos dos veces
+    ),
 
   // Command
   sendCommand: (instruction: string) =>

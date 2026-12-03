@@ -14,7 +14,9 @@ from app.deps import get_creds, limiter
 from app.providers import registry
 from app.providers.credential_resolver import CredentialResolver
 from app.providers.exceptions import ProviderNotConnectedError, ProviderRequiredError
-from app.schemas import DriveRenameRequest, DriveCopyRequest, DriveMoveRequest, DriveCreateFolderRequest
+from app.schemas import (
+    DriveRenameRequest, DriveCopyRequest, DriveMoveRequest, DriveCreateFolderRequest, DriveOrganizeRequest,
+)
 from app.services.multi_storage import MultiProviderStorageService
 
 logger = logging.getLogger(__name__)
@@ -53,24 +55,68 @@ _MIME_FOLDER_MAP = {
 _CODE_EXTENSIONS = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".cpp", ".c", ".h", ".go", ".rs", ".rb", ".php", ".html", ".css", ".json", ".yaml", ".yml", ".xml", ".sql", ".sh", ".bat"}
 
 
-def _fast_classify(name: str, mime_type: str, created_time: str = "") -> dict:
-    """Clasifica un archivo por mime type, extensión y fecha. Sin IA."""
+def _parse_year_month(value: str) -> tuple[str, int] | None:
+    """Extrae (año, mes) de '2024-03-05T...' (Drive) o '2024:03:05 10:00:00' (EXIF)."""
+    if not value or len(value) < 7 or not value[:4].isdigit():
+        return None
+    try:
+        month = int(value[5:7])
+    except ValueError:
+        return None
+    if not 1 <= month <= 12 or value[:4] == "0000":
+        return None
+    return value[:4], month
+
+
+def _fast_classify(name: str, mime_type: str, created_time: str = "", taken_time: str = "") -> dict:
+    """Clasifica un archivo por mime type, extensión y fecha. Sin IA.
+
+    Para fotos usa la fecha de captura (EXIF, taken_time) si existe;
+    si no, la fecha de subida a Drive (created_time).
+    """
     ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext in _CODE_EXTENSIONS:
         return {"category": "codigo", "suggested_folder": "Código"}
     for prefix, (category, base_folder) in _MIME_FOLDER_MAP.items():
         if mime_type.startswith(prefix):
-            folder = base_folder
-            if any(mime_type.startswith(dt) for dt in _DATE_ORGANIZED_TYPES) and created_time:
-                try:
-                    year = created_time[:4]
-                    month = int(created_time[5:7])
-                    month_name = _MONTH_NAMES.get(month, str(month))
-                    folder = f"{base_folder}/{year}/{month_name}"
-                except (ValueError, IndexError):
-                    pass
-            return {"category": category, "suggested_folder": folder}
+            result = {"category": category, "suggested_folder": base_folder}
+            if any(mime_type.startswith(dt) for dt in _DATE_ORGANIZED_TYPES):
+                parsed, source = _parse_year_month(taken_time), "captura"
+                if not parsed:
+                    parsed, source = _parse_year_month(created_time), "subida"
+                if parsed:
+                    year, month = parsed
+                    result["suggested_folder"] = f"{base_folder}/{year}/{_MONTH_NAMES[month]}"
+                    result["date_source"] = source
+            return result
     return {"category": "otro", "suggested_folder": None}
+
+
+def _build_organize_plan(files: list[dict], only_media: bool) -> list[dict]:
+    """Calcula a qué carpeta iría cada archivo, sin mover nada."""
+    plan = []
+    for f in files:
+        mime = f.get("mimeType", "")
+        if mime == "application/vnd.google-apps.folder":
+            continue
+        if only_media and not any(mime.startswith(dt) for dt in _DATE_ORGANIZED_TYPES):
+            continue
+        classification = _fast_classify(
+            f["name"], mime, f.get("createdTime", ""),
+            (f.get("imageMediaMetadata") or {}).get("time", ""),
+        )
+        if not classification.get("suggested_folder"):
+            continue
+        plan.append({
+            "id": f["id"],
+            "name": f["name"],
+            "mimeType": mime,
+            "parents": f.get("parents", []),
+            "target_folder": classification["suggested_folder"],
+            "category": classification["category"],
+            "date_source": classification.get("date_source"),
+        })
+    return plan
 
 
 # ─── Endpoints ──────────────────────────────────────────
@@ -110,26 +156,41 @@ def get_duplicates():
 
 @router.post("/auto-organize")
 @limiter.limit("15/minute")
-def auto_organize_drive(request: Request):
-    """Organiza archivos sueltos en la raíz de Drive por tipo y fecha."""
-    creds = get_creds()
-    files = list_all_in_folder(creds, "root")
-    results = []
-    folder_cache: dict[str, str] = {}
+def auto_organize_drive(request: Request, body: Optional[DriveOrganizeRequest] = None):
+    """Organiza los archivos de una carpeta por tipo y fecha.
 
-    for f in files:
-        if f["mimeType"] == "application/vnd.google-apps.folder":
+    Con dry_run=True (por defecto) solo devuelve el plan. Para ejecutarlo,
+    se vuelve a llamar con dry_run=False; el plan se recalcula en el servidor
+    y se omiten los exclude_ids. Un fallo en un archivo no detiene el resto.
+    """
+    body = body or DriveOrganizeRequest()
+    creds = get_creds()
+    plan = _build_organize_plan(list_all_in_folder(creds, body.folder_id), body.only_media)
+
+    if body.dry_run:
+        return {"status": "ok", "data": {"dry_run": True, "count": len(plan), "items": plan}}
+
+    excluded = set(body.exclude_ids)
+    folder_cache: dict[str, str] = {}
+    results = []
+    for item in plan:
+        if item["id"] in excluded:
             continue
-        classification = _fast_classify(f["name"], f["mimeType"], f.get("createdTime", ""))
-        action_taken = None
-        folder = classification.get("suggested_folder")
-        if folder:
-            if folder not in folder_cache:
-                folder_cache[folder] = get_or_create_folder(creds, folder)
-            move_file(creds, f["id"], folder_cache[folder])
-            action_taken = f"moved to {folder}"
-        results.append({"id": f["id"], "name": f["name"], "classification": classification, "action_taken": action_taken})
-    return {"status": "ok", "data": {"processed": len(results), "results": results}}
+        target = item["target_folder"]
+        try:
+            if target not in folder_cache:
+                folder_cache[target] = get_or_create_folder(creds, target)
+            move_file(creds, item["id"], folder_cache[target], current_parents=item["parents"])
+            results.append({"id": item["id"], "name": item["name"], "action_taken": f"movido a {target}"})
+        except Exception as exc:  # noqa: BLE001 - se informa por archivo y se continúa
+            logger.warning("No se pudo mover %s: %s", item["id"], exc)
+            results.append({"id": item["id"], "name": item["name"], "action_taken": None, "error": str(exc)})
+
+    moved = sum(1 for r in results if r["action_taken"])
+    return {"status": "ok", "data": {
+        "dry_run": False, "processed": len(results), "moved": moved,
+        "failed": len(results) - moved, "results": results,
+    }}
 
 
 @router.get("/folder/{folder_id}")

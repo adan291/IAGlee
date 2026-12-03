@@ -1,7 +1,7 @@
 """Clase base para todos los agentes."""
 import logging
 from abc import ABC, abstractmethod
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -12,7 +12,7 @@ class AgentResult:
 
     def __init__(self, agent_name: str):
         self.agent_name = agent_name
-        self.started_at = datetime.utcnow().isoformat()
+        self.started_at = datetime.now(timezone.utc).isoformat()
         self.steps: list[dict] = []
         self.status = "running"
         self.summary = ""
@@ -24,7 +24,7 @@ class AgentResult:
             "target": target,
             "result": result,
             "success": success,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })
 
     def finish(self, summary: str):

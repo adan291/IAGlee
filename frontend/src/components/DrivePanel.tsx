@@ -1,12 +1,13 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api'
 import { useToastStore } from '../stores/useToastStore'
 import { useStatsStore } from '../stores/useStatsStore'
 import { useProviderFilterStore } from '../stores/useProviderFilterStore'
 import ConfirmDialog from './ConfirmDialog'
+import OrganizePreviewDialog from './OrganizePreviewDialog'
 import ProviderBadge from './ProviderBadge'
-import type { DriveFile, ConfirmItem, AgentResult } from '../types'
+import type { DriveFile, ConfirmItem, OrganizeResult } from '../types'
 
 // ─── Helpers ─────────────────────────────────────────────
 
@@ -59,7 +60,9 @@ export default function DrivePanel() {
   const [copying, setCopying] = useState<Record<string, boolean>>({})
   const [deleting, setDeleting] = useState<Record<string, boolean>>({})
   const [showDuplicates, setShowDuplicates] = useState(false)
-  const [organizeResult, setOrganizeResult] = useState<AgentResult | null>(null)
+  const [organizeResult, setOrganizeResult] = useState<OrganizeResult | null>(null)
+  const [showOrganize, setShowOrganize] = useState(false)
+  const [onlyMedia, setOnlyMedia] = useState(false)
   const [confirmDialog, setConfirmDialog] = useState<{
     open: boolean; title: string; itemCount: number; items: ConfirmItem[]; pendingAction: (() => void) | null
   }>({ open: false, title: '', itemCount: 0, items: [], pendingAction: null })
@@ -107,12 +110,33 @@ export default function DrivePanel() {
     onError: (e: Error) => addToast(`Error creando carpeta: ${e.message}`, 'error'),
   })
 
+  // Organizar: primero se calcula el plan (sin mover nada) y se muestra para confirmar
+  const planQuery = useQuery({
+    queryKey: ['drive-organize-plan', currentFolder, onlyMedia],
+    queryFn: () => api.planDriveOrganize(currentFolder, onlyMedia),
+    enabled: showOrganize,
+    staleTime: 0,
+    gcTime: 0,
+  })
+
+  useEffect(() => {
+    if (planQuery.error) {
+      addToast(`Error calculando el plan: ${(planQuery.error as Error).message}`, 'error')
+      setShowOrganize(false)
+    }
+  }, [planQuery.error, addToast])
+
   const organizeMutation = useMutation({
-    mutationFn: () => api.autoOrganizeDrive(),
-    onMutate: () => addToast('Organizando Drive con IA...', 'info'),
+    mutationFn: (excludeIds: string[]) => api.executeDriveOrganize(currentFolder, onlyMedia, excludeIds),
     onSuccess: (result) => {
       setOrganizeResult(result)
-      addToast(`Organizados ${result?.processed || 0} archivos`, 'success')
+      setShowOrganize(false)
+      addToast(
+        result.failed
+          ? `${result.moved} archivos movidos, ${result.failed} con error`
+          : `${result.moved} archivos movidos`,
+        result.failed ? 'warning' : 'success',
+      )
       queryClient.invalidateQueries({ queryKey: ['drive-folder'] })
     },
     onError: (e: Error) => addToast(`Error organizando: ${e.message}`, 'error'),
@@ -289,8 +313,9 @@ export default function DrivePanel() {
         <button className="btn" onClick={loadDuplicates} disabled={duplicatesQuery.isFetching}>
           {duplicatesQuery.isFetching ? '⏳ Buscando...' : '🔍 Duplicados'}
         </button>
-        <button className="btn primary" onClick={() => organizeMutation.mutate()} disabled={organizeMutation.isPending}>
-          {organizeMutation.isPending ? '⏳ Organizando...' : '🧠 Auto-organizar'}
+        <button className="btn primary" onClick={() => setShowOrganize(true)} disabled={organizeMutation.isPending}
+          title={`Ordenar por tipo y fecha los archivos de "${breadcrumb[breadcrumb.length - 1]?.name}"`}>
+          {organizeMutation.isPending ? '⏳ Organizando...' : '🗂️ Organizar esta carpeta'}
         </button>
         {showDuplicates && dupeCount > 0 && (
           <button className="btn danger" onClick={() => removeDupesMutation.mutate(false)} disabled={removeDupesMutation.isPending}>
@@ -344,20 +369,30 @@ export default function DrivePanel() {
 
       {/* Organize result */}
       {organizeResult && (
-        <div className="result-panel">
+        <div className="result-panel" role="status">
           <div className="result-header">
-            <strong>✅ Organizados: {organizeResult.processed} archivos</strong>
-            <button className="btn ghost sm" onClick={() => setOrganizeResult(null)}>✕</button>
+            <strong>
+              {organizeResult.failed ? '⚠️' : '✅'} {organizeResult.moved} movidos
+              {organizeResult.failed > 0 && `, ${organizeResult.failed} con error`}
+            </strong>
+            <button className="btn ghost sm" onClick={() => setOrganizeResult(null)} aria-label="Cerrar resultado">✕</button>
           </div>
           <div className="result-body">
             <div className="result-steps">
-              {(organizeResult.results || []).slice(0, 8).map((r, i) => (
-                <div key={i} className="result-step">
-                  <span className="step-icon">{r.action_taken ? '✅' : '➖'}</span>
-                  <span className="step-target">{r.name}</span>
-                  <span className="step-result">{r.action_taken || 'sin cambios'}</span>
-                </div>
-              ))}
+              {/* Los errores primero: son los que requieren atención */}
+              {[...organizeResult.results]
+                .sort((a, b) => Number(!!b.error) - Number(!!a.error))
+                .slice(0, 20)
+                .map((r) => (
+                  <div key={r.id} className="result-step">
+                    <span className="step-icon">{r.error ? '❌' : '✅'}</span>
+                    <span className="step-target">{r.name}</span>
+                    <span className="step-result">{r.error || r.action_taken}</span>
+                  </div>
+                ))}
+              {organizeResult.results.length > 20 && (
+                <div className="result-step file-meta">y {organizeResult.results.length - 20} más</div>
+              )}
             </div>
           </div>
         </div>
@@ -391,17 +426,17 @@ export default function DrivePanel() {
           <table>
             <thead>
               <tr>
-                <th style={{ width: 40 }}>Tipo</th>
+                <th style={{ width: 40 }}><span className="sr-only">Tipo</span></th>
                 <th>Nombre</th>
-                <th>Tamaño</th>
-                <th>Modificado</th>
+                <th className="col-optional">Tamaño</th>
+                <th className="col-optional">Modificado</th>
                 <th style={{ width: 160 }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
               {sortedFiles.map((file) => (
                 <tr key={file.id}>
-                  <td style={{ textAlign: 'center' }}>{getEmoji(file.mimeType)}</td>
+                  <td style={{ textAlign: 'center' }} aria-hidden="true">{getEmoji(file.mimeType)}</td>
                   <td className="file-name-cell">
                     <ProviderBadge provider={file.provider} />
                     {isFolder(file) ? (
@@ -409,18 +444,18 @@ export default function DrivePanel() {
                         style={{ fontWeight: 500, padding: '2px 4px' }}>{file.name}</button>
                     ) : file.name}
                   </td>
-                  <td className="file-meta">{isFolder(file) ? '—' : formatSize(file.size)}</td>
-                  <td className="file-meta">{file.modifiedTime?.split('T')[0] || '—'}</td>
+                  <td className="file-meta col-optional">{isFolder(file) ? '—' : formatSize(file.size)}</td>
+                  <td className="file-meta col-optional">{file.modifiedTime?.split('T')[0] || '—'}</td>
                   <td>
                     <div className="file-actions">
-                      <button className="btn sm" onClick={() => startRename(file)} title="Renombrar">✏️</button>
-                      <button className="btn sm" onClick={() => startMove(file)} title="Mover">📦</button>
+                      <button className="btn sm" onClick={() => startRename(file)} title="Renombrar" aria-label={`Renombrar ${file.name}`}>✏️</button>
+                      <button className="btn sm" onClick={() => startMove(file)} title="Mover" aria-label={`Mover ${file.name}`}>📦</button>
                       {!isFolder(file) && (
-                        <button className="btn sm" onClick={() => doCopy(file)} disabled={copying[file.id]} title="Copiar">
+                        <button className="btn sm" onClick={() => doCopy(file)} disabled={copying[file.id]} title="Copiar" aria-label={`Copiar ${file.name}`}>
                           {copying[file.id] ? '⏳' : '📋'}
                         </button>
                       )}
-                      <button className="btn sm danger" disabled={deleting[file.id]} onClick={() => deleteFile(file)} title="Eliminar">
+                      <button className="btn sm danger" disabled={deleting[file.id]} onClick={() => deleteFile(file)} title="Eliminar" aria-label={`Eliminar ${file.name}`}>
                         {deleting[file.id] ? '⏳' : '🗑️'}
                       </button>
                     </div>
@@ -431,6 +466,17 @@ export default function DrivePanel() {
           </table>
         </div>
       )}
+
+      <OrganizePreviewDialog
+        open={showOrganize}
+        plan={planQuery.data ?? null}
+        loading={planQuery.isFetching}
+        executing={organizeMutation.isPending}
+        onlyMedia={onlyMedia}
+        onOnlyMediaChange={setOnlyMedia}
+        onConfirm={(excludeIds) => organizeMutation.mutate(excludeIds)}
+        onCancel={() => setShowOrganize(false)}
+      />
 
       <ConfirmDialog open={confirmDialog.open} title={confirmDialog.title}
         itemCount={confirmDialog.itemCount} items={confirmDialog.items}

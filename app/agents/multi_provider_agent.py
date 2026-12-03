@@ -1,6 +1,6 @@
 """Agente multi-proveedor que ejecuta tareas a través de múltiples proveedores."""
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from app.agents.base_agent import BaseAgent, AgentResult
@@ -130,7 +130,7 @@ class MultiProviderAgent(BaseAgent):
                 "result": f"Proveedor '{provider_id}' no está conectado",
                 "success": False,
                 "provider": provider_id,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             })
         except Exception as exc:
             result.steps.append({
@@ -139,7 +139,7 @@ class MultiProviderAgent(BaseAgent):
                 "result": f"Error ejecutando en '{provider_id}': {str(exc)}",
                 "success": False,
                 "provider": provider_id,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             })
 
     def _execute_for_all_providers(
@@ -169,7 +169,7 @@ class MultiProviderAgent(BaseAgent):
                 "result": f"No hay proveedores de {provider_type} conectados",
                 "success": False,
                 "provider": "none",
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             })
             return
 
@@ -184,7 +184,7 @@ class MultiProviderAgent(BaseAgent):
                     "result": f"Proveedor '{provider_id}' no está conectado",
                     "success": False,
                     "provider": provider_id,
-                    "timestamp": datetime.utcnow().isoformat(),
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
                 })
             except Exception as exc:
                 result.steps.append({
@@ -193,7 +193,7 @@ class MultiProviderAgent(BaseAgent):
                     "result": f"Error ejecutando en '{provider_id}': {str(exc)}",
                     "success": False,
                     "provider": provider_id,
-                    "timestamp": datetime.utcnow().isoformat(),
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
                 })
 
     def _get_connected_providers(self, provider_type: str) -> list[tuple[str, object]]:
@@ -268,7 +268,7 @@ class MultiProviderAgent(BaseAgent):
                 "result": f"Tarea '{task}' no soportada",
                 "success": False,
                 "provider": provider_id,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             })
 
     def _task_list_emails(
@@ -285,7 +285,7 @@ class MultiProviderAgent(BaseAgent):
             "result": f"Listados {email_count} emails de {provider_id}",
             "success": True,
             "provider": provider_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })
 
     def _task_list_files(
@@ -302,7 +302,7 @@ class MultiProviderAgent(BaseAgent):
             "result": f"Listados {file_count} archivos de {provider_id}",
             "success": True,
             "provider": provider_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })
 
     def _task_find_duplicates(
@@ -317,7 +317,7 @@ class MultiProviderAgent(BaseAgent):
             "result": f"Encontrados {dup_count} duplicados en {provider_id}",
             "success": True,
             "provider": provider_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })
 
     def _task_email_action(
@@ -333,7 +333,7 @@ class MultiProviderAgent(BaseAgent):
             "result": f"Ejecutada tarea '{task}' sobre {len(emails)} emails de {provider_id}",
             "success": True,
             "provider": provider_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })
 
     def _task_organize_files(
@@ -348,5 +348,5 @@ class MultiProviderAgent(BaseAgent):
             "result": f"Organizados {file_count} archivos de {provider_id}",
             "success": True,
             "provider": provider_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })

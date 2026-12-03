@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import type { ConfirmItem } from '../types'
 
 interface ConfirmDialogProps {
@@ -17,6 +18,8 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const ref = useDialog<HTMLDivElement>(open, onCancel)
+
   if (!open) return null
 
   return (
@@ -27,9 +30,9 @@ export default function ConfirmDialog({
       aria-label={title}
       onClick={onCancel}
     >
-      <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="confirm-header">
-          <span className="confirm-icon">⚠️</span>
+          <span className="confirm-icon" aria-hidden="true">⚠️</span>
           <h2 className="confirm-title">{title}</h2>
         </div>
 
@@ -49,7 +52,8 @@ export default function ConfirmDialog({
         )}
 
         <div className="confirm-actions">
-          <button className="btn" onClick={onCancel} type="button">
+          {/* El foco inicial va a Cancelar: Enter por inercia no debe borrar nada */}
+          <button className="btn" onClick={onCancel} type="button" data-autofocus>
             Cancelar
           </button>
           <button className="btn danger" onClick={onConfirm} type="button">

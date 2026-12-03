@@ -105,6 +105,32 @@ export interface AgentResult {
   results?: Array<{ name?: string; subject?: string; id?: string; action_taken?: string }>
 }
 
+// ─── Organización de Drive ───────────────────────────────
+
+export interface OrganizePlanItem {
+  id: string
+  name: string
+  mimeType: string
+  target_folder: string
+  category: string
+  /** 'captura' = fecha EXIF de la foto, 'subida' = fecha de subida a Drive */
+  date_source?: 'captura' | 'subida' | null
+}
+
+export interface OrganizePlan {
+  dry_run: true
+  count: number
+  items: OrganizePlanItem[]
+}
+
+export interface OrganizeResult {
+  dry_run: false
+  processed: number
+  moved: number
+  failed: number
+  results: Array<{ id: string; name: string; action_taken: string | null; error?: string }>
+}
+
 export interface AgentStep {
   action?: string
   target?: string

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CommandRequest(BaseModel):
@@ -48,6 +48,15 @@ class DriveRenameRequest(BaseModel):
 class DriveCopyRequest(BaseModel):
     file_id: str
     new_name: str | None = None
+
+
+class DriveOrganizeRequest(BaseModel):
+    """Organización por tipo y fecha. dry_run=True solo devuelve el plan."""
+    # Se interpola en la consulta de Drive: solo IDs válidos o "root"
+    folder_id: str = Field(default="root", pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    dry_run: bool = True
+    only_media: bool = False
+    exclude_ids: list[str] = Field(default_factory=list, max_length=10000)
 
 
 class DriveMoveRequest(BaseModel):

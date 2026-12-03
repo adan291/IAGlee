@@ -10,6 +10,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
+from dotenv import load_dotenv
+
+# Garantiza que TOKEN_ENCRYPTION_KEY se lea de .env aunque app.config no se
+# haya importado (scripts sueltos); si no, se generaría una clave distinta.
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
