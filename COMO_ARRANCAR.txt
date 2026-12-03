@@ -1,0 +1,63 @@
+CÓMO ARRANCAR AIGLEE
+====================
+
+FORMA RÁPIDA
+------------
+Doble clic en:  D:\IAGlee\ai-workspace-manager\arrancar.bat
+
+Se abren dos ventanas negras (backend y web) y el navegador en http://localhost:3000
+Para pararlo: cierra esas dos ventanas.
+
+IMPORTANTE: deja el backend encendido mientras uses PicSwipe en el móvil.
+Cada 5 minutos coloca en Drive (Imágenes/<año>/<mes>, Videos/<año>/<mes>)
+lo que el móvil sube a la carpeta AIGlee/Entrada.
+
+
+FORMA MANUAL (dos terminales de PowerShell)
+-------------------------------------------
+Terminal 1, backend:
+    cd D:\IAGlee\ai-workspace-manager
+    .\.venv\Scripts\python -m uvicorn app.main:app --port 8000
+
+Terminal 2, web:
+    cd D:\IAGlee\ai-workspace-manager\frontend
+    pnpm dev
+
+Después abre http://localhost:3000
+
+
+COMPROBAR QUE FUNCIONA
+----------------------
+- La web abre en http://localhost:3000 y muestra tus correos y tu Drive.
+- Usa siempre la app desde :3000. Si abres :8000 o :8000/docs directamente
+  verás "401": es normal, la web añade la clave de acceso por ti.
+
+
+PROBLEMAS FRECUENTES
+--------------------
+- "Error 403: access_denied" al conectar Google:
+  tu Gmail no está en Usuarios de prueba. Google Cloud > proyecto IAGlee >
+  Pantalla de consentimiento de OAuth > Usuarios de prueba > Añadir.
+
+- Google deja de funcionar a los 7 días:
+  la app está en modo "Prueba". Pulsa Desconectar y vuelve a "Conectar con Gmail",
+  o publica la app en la Pantalla de consentimiento para que no caduque.
+
+- "Address already in use" / puerto ocupado:
+  ya hay otro AIGlee abierto. Cierra sus ventanas y vuelve a arrancar.
+
+- El móvil sube fotos pero no se colocan:
+  el backend está apagado. Arráncalo; las fotos esperan en AIGlee/Entrada.
+
+
+PRIMERA VEZ EN OTRO PC (solo si no existe la carpeta .venv)
+------------------------------------------------------------
+    cd D:\IAGlee\ai-workspace-manager
+    python -m venv .venv
+    .\.venv\Scripts\pip install -r requirements-dev.txt
+    cd frontend
+    pnpm install
+
+El archivo .env (con las claves de Google, API_KEY y TOKEN_ENCRYPTION_KEY)
+NO está en git: haz copia de seguridad de él. Si pierdes TOKEN_ENCRYPTION_KEY
+tendrás que volver a conectar Google y Outlook.
