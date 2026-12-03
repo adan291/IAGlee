@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
 
-from app.auth import get_auth_url, exchange_code, save_credentials
+from app.auth import MissingScopesError, get_auth_url, exchange_code, save_credentials
 from app.config import FRONTEND_URL
 from app.cache import load_token, save_token
 from app.deps import DEFAULT_USER
@@ -47,6 +47,12 @@ def auth_callback(code: str, state: str | None = None):
         save_credentials(DEFAULT_USER, creds)
         logger.info("Usuario autenticado correctamente con Google")
         return RedirectResponse(url=f"{FRONTEND_URL}?auth=success&provider=google")
+    except MissingScopesError as e:
+        logger.warning("Login Google sin todos los permisos: %s", e.missing)
+        raise HTTPException(
+            status_code=400,
+            detail="Faltan permisos. Vuelve a conectar y en la pantalla de Google marca todas las casillas (Gmail y Drive).",
+        )
     except Exception as e:
         logger.error(f"Error en autenticación Google: {e}")
         raise HTTPException(status_code=400, detail=str(e))

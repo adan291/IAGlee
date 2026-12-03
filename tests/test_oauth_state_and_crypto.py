@@ -57,6 +57,42 @@ def test_login_url_includes_registered_state():
     assert oauth_state.consume(state, "google")  # devuelve el code_verifier
 
 
+def _fake_flow(granted):
+    from unittest.mock import MagicMock
+
+    flow = MagicMock()
+    flow.credentials.granted_scopes = granted
+    flow.credentials.scopes = granted
+    return flow
+
+
+def test_extra_scopes_are_accepted():
+    """Google añade drive.file (concedido a PicSwipe en el mismo proyecto): no es un error."""
+    import os
+    from app import auth
+    from app.config import GOOGLE_SCOPES
+
+    assert os.environ.get("OAUTHLIB_RELAX_TOKEN_SCOPE") == "1"
+    state = oauth_state.new_state()
+    oauth_state.remember(state, "google", "v")
+    granted = GOOGLE_SCOPES + ["https://www.googleapis.com/auth/drive.file"]
+    with patch("app.auth.create_auth_flow", return_value=_fake_flow(granted)):
+        assert auth.exchange_code("code", state) is not None
+
+
+def test_missing_scopes_are_rejected():
+    from app import auth
+    from app.config import GOOGLE_SCOPES
+
+    state = oauth_state.new_state()
+    oauth_state.remember(state, "google", "v")
+    granted = [s for s in GOOGLE_SCOPES if "drive" not in s]
+    with patch("app.auth.create_auth_flow", return_value=_fake_flow(granted)):
+        with pytest.raises(auth.MissingScopesError) as exc:
+            auth.exchange_code("code", state)
+    assert exc.value.missing == ["https://www.googleapis.com/auth/drive"]
+
+
 def test_callback_without_valid_state_returns_400():
     from app.main import app
 

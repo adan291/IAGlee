@@ -1,5 +1,6 @@
 """Autenticación OAuth con Google."""
 import logging
+import os
 from google_auth_oauthlib.flow import Flow
 from google.oauth2.credentials import Credentials
 from app.config import GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, GOOGLE_SCOPES
@@ -7,6 +8,10 @@ from app.cache import save_token, load_token
 from app import oauth_state
 
 logger = logging.getLogger(__name__)
+
+# oauthlib lanza un error si Google devuelve permisos distintos a los pedidos, aunque
+# sean de más. Se relaja y se comprueba a mano que estén todos los necesarios.
+os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 
 # Caché en memoria para no leer SQLite en cada request
 _token_cache: dict[str, Credentials] = {}
@@ -43,13 +48,31 @@ def get_auth_url() -> str:
     return auth_url
 
 
+class MissingScopesError(Exception):
+    """El usuario no concedió todos los permisos necesarios en la pantalla de Google."""
+
+    def __init__(self, missing: list[str]) -> None:
+        self.missing = missing
+        super().__init__("Faltan permisos de Google: " + ", ".join(missing))
+
+
 def exchange_code(code: str, state: str | None = None) -> Credentials:
-    """Valida el state e intercambia el código de autorización por credenciales."""
+    """Valida el state e intercambia el código de autorización por credenciales.
+
+    Google puede devolver más permisos de los pedidos (los ya concedidos en el
+    proyecto, p. ej. drive.file de PicSwipe) o menos (el usuario desmarca casillas).
+    Más es aceptable; menos no, porque la app fallaría después.
+    """
     code_verifier = oauth_state.consume(state, "google")
     flow = create_auth_flow()
     flow.code_verifier = code_verifier
     flow.fetch_token(code=code)
-    return flow.credentials
+    creds = flow.credentials
+    granted = set(creds.granted_scopes or creds.scopes or [])
+    missing = [s for s in GOOGLE_SCOPES if s not in granted]
+    if granted and missing:
+        raise MissingScopesError(missing)
+    return creds
 
 
 def save_credentials(user_id: str, credentials: Credentials):
