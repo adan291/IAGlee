@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Lint Python on Save",
+  "description": "Runs py_compile on the edited Python file to catch syntax issues early",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "**/*.py"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Run python -m py_compile on the file that was just edited to check for syntax errors. If there are errors, report them. If the file compiles cleanly, just say it's OK."
+  }
+}

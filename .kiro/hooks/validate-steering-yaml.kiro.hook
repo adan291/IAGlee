@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Validate Steering Rules",
+  "description": "Validates the steering rules YAML file when edited to ensure it's valid",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "**/steering/*.yaml"
+    ]
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "python -c \"import yaml; yaml.safe_load(open('${file}'))\""
+  }
+}

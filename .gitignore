@@ -1,0 +1,38 @@
+# Secretos (red de seguridad global; cada subproyecto tiene además su .gitignore)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials*.json
+client_secret*.json
+token*.json
+*.pickle
+
+# Datos locales
+*.db
+*.db.*
+*.sqlite
+*.sqlite3
+*.log
+
+# Entornos, dependencias y compilados
+.venv/
+venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+.hypothesis/
+dist/
+build/
+.gradle/
+.kotlin/
+local.properties
+
+# SO
+.DS_Store
+Thumbs.db

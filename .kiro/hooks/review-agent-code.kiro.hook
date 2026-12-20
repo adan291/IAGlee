@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Review Agent Changes",
+  "description": "Reviews changes to agent files to ensure they follow the BaseAgent pattern and project standards",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "**/agents/*.py"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Check that this agent file follows the BaseAgent pattern: inherits from BaseAgent, implements execute() and available_tasks(), uses steering rules, and has proper type hints and docstrings in Spanish."
+  }
+}
