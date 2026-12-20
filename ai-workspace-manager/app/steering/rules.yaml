@@ -1,0 +1,66 @@
+# Reglas de comportamiento para los agentes
+# Los agentes consultan estas reglas antes de actuar
+
+email_rules:
+  - condition: "category == 'newsletter'"
+    action: archive
+    description: "Archivar newsletters automáticamente"
+
+  - condition: "category == 'spam'"
+    action: delete
+    description: "Eliminar spam"
+
+  - condition: "category == 'factura'"
+    action: label_and_save
+    label: "Facturas"
+    drive_folder: "Facturas/{year}"
+    description: "Etiquetar facturas y guardar adjuntos en Drive"
+
+  - condition: "category == 'trabajo'"
+    action: label
+    label: "Trabajo"
+    description: "Etiquetar correos de trabajo"
+
+  - condition: "category == 'personal'"
+    action: keep
+    description: "Mantener correos personales sin cambios"
+
+  - condition: "category == 'importante'"
+    action: label
+    label: "Importante"
+    description: "Etiquetar correos importantes"
+
+drive_rules:
+  - condition: "category == 'documento'"
+    folder: "Documentos"
+    description: "Mover documentos a carpeta Documentos"
+
+  - condition: "category == 'imagen'"
+    folder: "Imágenes"
+    description: "Mover imágenes a carpeta Imágenes"
+
+  - condition: "category == 'video'"
+    folder: "Videos"
+    description: "Mover videos a carpeta Videos"
+
+  - condition: "category == 'codigo'"
+    folder: "Código"
+    description: "Mover código a carpeta Código"
+
+  - condition: "category == 'presentacion'"
+    folder: "Presentaciones"
+    description: "Mover presentaciones"
+
+  - condition: "category == 'hoja_calculo'"
+    folder: "Hojas de Cálculo"
+    description: "Mover hojas de cálculo"
+
+drive_duplicates:
+  action: keep_newest
+  description: "Mantener el más reciente, mover duplicados a papelera"
+
+agent_limits:
+  max_emails_per_run: 50
+  max_files_per_run: 100
+  max_plan_steps: 10
+  confirm_deletes: true
